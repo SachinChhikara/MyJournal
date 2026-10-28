@@ -1,0 +1,148 @@
+package com.myjournal.data
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CaptureRepositoryTest {
+    @Test fun threePagesKeepChosenDateAndOrder() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "capture-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
+        val entries = EntryRepository(db)
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, entries)
+        capture.recover()
+        val source = File(context.cacheDir, "fictional-page.jpg")
+        val bitmap = Bitmap.createBitmap(256, 320, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        try {
+            val first = capture.stage(Uri.fromFile(source), "TEST")
+            val second = capture.stage(Uri.fromFile(source), "TEST")
+            val third = capture.stage(Uri.fromFile(source), "TEST")
+            val edited = capture.transform(second, Rect(16, 20, 240, 300), 1)
+            val ordered = listOf(third, edited, first)
+            val entry = capture.commit(LocalDate.parse("2024-04-07"), "Fictional pages", ordered)
+            assertEquals("2024-04-07", entries.load(entry.id)?.journalDate)
+            val stored = entries.pages(entry.id)
+            assertEquals(ordered.map { it.id }, stored.map { it.id })
+            assertEquals(listOf(0, 1, 2), stored.map { it.position })
+            assertEquals(280, stored[1].width)
+            assertTrue(capture.imageFile(stored[1].imageRef).exists())
+            assertTrue(capture.imageFile(stored[1].originalRef).exists())
+            db.close()
+            val reopened = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
+            try {
+                assertEquals("2024-04-07", EntryRepository(reopened).load(entry.id)?.journalDate)
+                assertEquals(ordered.map { it.id }, EntryRepository(reopened).pages(entry.id).map { it.id })
+            } finally { reopened.close() }
+        } finally {
+            source.delete()
+            db.close()
+            context.deleteDatabase(dbName)
+            testRoot.deleteRecursively()
+        }
+    }
+
+    @Test fun rejectsInvalidDimensions() {
+        listOf(0 to 300, 200 to 0, 100 to 300, 10000 to 10000).forEach { (w, h) ->
+            try { CaptureRepository.validateDimensions(w, h); fail("Accepted $w x $h") }
+            catch (_: IllegalArgumentException) { }
+        }
+        CaptureRepository.validateDimensions(256, 320)
+    }
+
+    @Test fun restartDiscardsUncommittedStaging() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, EntryRepository(db))
+        val source = File(context.cacheDir, "fictional-recovery.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        try {
+            val staged = capture.stage(Uri.fromFile(source), "TEST")
+            assertTrue(capture.stagedFile(staged.image).exists())
+            capture.recover()
+            assertFalse(capture.stagedFile(staged.image).exists())
+        } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
+    }
+
+    @Test fun failedCommitKeepsDraftAndCreatesNoEntry() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, EntryRepository(db))
+        val source = File(context.cacheDir, "fictional-failed-commit.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        try {
+            val page = capture.stage(Uri.fromFile(source), "TEST")
+            try { capture.commit(LocalDate.parse("2026-01-01"), null, listOf(page, page)); fail("Expected duplicate file failure") }
+            catch (_: IllegalArgumentException) { }
+            assertTrue(capture.stagedFile(page.image).exists())
+            assertTrue(EntryRepository(db).range(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-01")).isEmpty())
+        } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
+    }
+
+    @Test fun invalidImageLeavesNoStagedCopy() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, EntryRepository(db))
+        val bad = File(context.cacheDir, "fictional-invalid.jpg").apply { writeText("not an image") }
+        try {
+            try { capture.stage(Uri.fromFile(bad), "TEST"); fail("Expected invalid image") }
+            catch (_: IllegalArgumentException) { }
+            assertTrue(File(testRoot, "journal-images/staging").listFiles().isNullOrEmpty())
+        } finally { bad.delete(); db.close(); testRoot.deleteRecursively() }
+    }
+
+    @Test fun orientationIsNormalizedAndLocationExifRemoved() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, EntryRepository(db))
+        val source = File(context.cacheDir, "fictional-exif.jpg")
+        val bitmap = Bitmap.createBitmap(256, 320, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        ExifInterface(source.path).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "N")
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE, "0/1,0/1,0/1")
+            saveAttributes()
+        }
+        try {
+            val page = capture.stage(Uri.fromFile(source), "TEST")
+            assertEquals(320, page.width)
+            assertEquals(256, page.height)
+            val storedExif = ExifInterface(capture.stagedFile(page.original).path)
+            assertNull(storedExif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+        } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
+    }
+}
