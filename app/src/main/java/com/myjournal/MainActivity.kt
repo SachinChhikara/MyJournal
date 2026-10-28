@@ -30,7 +30,8 @@ class MainActivity : ComponentActivity() {
             .addMigrations(MIGRATION_1_2).build()
         val entries = EntryRepository(db)
         val capture = CaptureRepository(applicationContext, entries)
-        lifecycleScope.launch { capture.recover(); setContent { JournalApp(entries, capture) } }
+        val ocr = OcrRepository(db, capture)
+        lifecycleScope.launch { capture.recover(); setContent { JournalApp(entries, capture, ocr) } }
     }
 }
 
@@ -38,7 +39,7 @@ private val sections = listOf("Home", "Entry", "Calendar", "Notebooks", "Rainy B
 private fun route(label: String) = label.lowercase().replace(' ', '-')
 
 @Composable
-fun JournalApp(entries: EntryRepository, capture: CaptureRepository) {
+fun JournalApp(entries: EntryRepository, capture: CaptureRepository, ocr: OcrRepository) {
     val nav = rememberNavController()
     MaterialTheme {
         Column {
@@ -56,7 +57,7 @@ fun JournalApp(entries: EntryRepository, capture: CaptureRepository) {
                 composable("entry") { Placeholder("Entry", "Choose an entry on Home or capture paper pages.") }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
-                    EntryDetail(id, entries, capture)
+                    EntryDetail(id, entries, capture, ocr)
                 }
                 composable("calendar") { Placeholder("Calendar", "Date browsing arrives in milestone 3.") }
                 composable("notebooks") { Placeholder("Notebooks", "Notebook browsing arrives in milestone 3.") }
