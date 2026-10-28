@@ -21,6 +21,12 @@ data class EntryTagEntity(val entryId: String, val tagId: String)
 @Entity(tableName = "ocr_pages", foreignKeys = [ForeignKey(entity = PageImageEntity::class, parentColumns = ["id"], childColumns = ["pageId"], onDelete = ForeignKey.CASCADE)], indices = [Index("updatedAt")])
 data class OcrPageEntity(@PrimaryKey val pageId: String, val text: String, val modelVersion: String, val sourceRevision: Long, val updatedAt: Long)
 
+@Dao
+interface OcrDao {
+    @Query("SELECT * FROM ocr_pages WHERE pageId = :pageId") suspend fun get(pageId: String): OcrPageEntity?
+    @Upsert suspend fun save(page: OcrPageEntity)
+}
+
 @Entity(tableName = "reflections", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["sourceEntryId"], onDelete = ForeignKey.SET_NULL)], indices = [Index("sourceEntryId"), Index("revealAt"), Index("weekStartDate")])
 data class ReflectionEntity(@PrimaryKey val id: String, val type: String, val sourceEntryId: String?, val bodyRef: String?, val revealAt: Long?, val weekStartDate: String?, val createdAt: Long)
 
@@ -71,6 +77,7 @@ interface ReflectionDao {
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun pages(): PageDao
+    abstract fun ocr(): OcrDao
     abstract fun organization(): OrganizationDao
     abstract fun reflections(): ReflectionDao
 }
