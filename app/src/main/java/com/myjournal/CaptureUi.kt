@@ -1,0 +1,210 @@
+package com.myjournal
+
+import android.app.DatePickerDialog
+import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.myjournal.data.*
+import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var title by remember { mutableStateOf("") }
+    var pages by remember { mutableStateOf<List<StagedPage>>(emptyList()) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var cameraTarget by remember { mutableStateOf<Pair<Uri, File>?>(null) }
+    var retakeIndex by remember { mutableIntStateOf(-1) }
+    var left by remember { mutableFloatStateOf(0f) }
+    var right by remember { mutableFloatStateOf(0f) }
+    var top by remember { mutableFloatStateOf(0f) }
+    var bottom by remember { mutableFloatStateOf(0f) }
+    var turns by remember { mutableIntStateOf(0) }
+    val latestPages by rememberUpdatedState(pages)
+    DisposableEffect(capture) { onDispose { capture.discardNow(latestPages) } }
+
+    fun importUris(uris: List<Uri>, source: String) {
+        if (uris.isEmpty()) return
+        busy = true
+        scope.launch {
+            uris.forEach { uri ->
+                try { pages = pages + capture.stage(uri, source) }
+                catch (error: Exception) { message = error.message ?: "Could not import image" }
+            }
+            busy = false
+        }
+    }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val target = cameraTarget
+        if (success && target != null) {
+            busy = true
+            scope.launch {
+                try {
+                    val replacement = capture.stage(target.first, "CAMERA")
+                    val old = pages.getOrNull(retakeIndex)
+                    if (old == null) pages = pages + replacement
+                    else {
+                        pages = pages.toMutableList().also { it[retakeIndex] = replacement }
+                        capture.discard(listOf(old))
+                    }
+                }
+                catch (error: Exception) { message = error.message ?: "Could not capture image" }
+                finally { target.second.delete(); retakeIndex = -1; busy = false }
+            }
+        } else { message = "Camera cancelled or unavailable"; target?.second?.delete(); retakeIndex = -1 }
+        cameraTarget = null
+    }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importUris(it, "PHOTO_PICKER") }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importUris(it, "DOCUMENT_PICKER") }
+
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        Text("Capture paper pages", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        TextButton(onClick = {
+            DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+        }) { Text("Date written: $date") }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(enabled = !busy, onClick = {
+                try { retakeIndex = -1; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
+                catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
+            }) { Text("Camera") }
+            Button(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Photos") }
+            Button(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("Files") }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        LazyColumn(Modifier.weight(1f)) {
+            itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PreviewImage(capture.stagedFile(page.thumbnail), "Page ${index + 1} preview", Modifier.size(72.dp).clickable { selected = index })
+                    Column {
+                        Text("Page ${index + 1} · ${page.width} × ${page.height}")
+                        Row {
+                            TextButton(enabled = index > 0 && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index - 1]; it[index - 1] = page } }) { Text("Up") }
+                            TextButton(enabled = index < pages.lastIndex && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index + 1]; it[index + 1] = page } }) { Text("Down") }
+                            TextButton(enabled = !busy, onClick = { selected = index }) { Text("Crop / rotate") }
+                        }
+                        Row {
+                            TextButton(enabled = !busy, onClick = {
+                                try { retakeIndex = index; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
+                                catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; retakeIndex = -1; message = error.message ?: "Camera unavailable" }
+                            }) { Text("Retake") }
+                            TextButton(enabled = !busy, onClick = { scope.launch { capture.discard(listOf(page)); pages = pages - page } }) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+        }
+        Button(enabled = pages.isNotEmpty() && !busy, onClick = {
+            busy = true
+            scope.launch {
+                try { val id = capture.commit(date, title, pages).id; pages = emptyList(); onSaved(id) }
+                catch (error: Exception) { message = error.message ?: "Could not save entry" }
+                busy = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save ${pages.size} page${if (pages.size == 1) "" else "s"}") }
+    }
+
+    val page = pages.getOrNull(selected)
+    if (page != null) AlertDialog(onDismissRequest = { selected = -1 }, title = { Text("Edit page ${selected + 1}") }, text = {
+        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+            PreviewImage(capture.stagedFile(page.image), "Page being edited", Modifier.fillMaxWidth().height(180.dp))
+            Text("Crop margins")
+            CropSlider("Left", left, 0.95f - right) { left = it }
+            CropSlider("Right", right, 0.95f - left) { right = it }
+            CropSlider("Top", top, 0.95f - bottom) { top = it }
+            CropSlider("Bottom", bottom, 0.95f - top) { bottom = it }
+            TextButton(onClick = { turns = (turns + 1) % 4 }) { Text("Rotate 90° · $turns turn${if (turns == 1) "" else "s"}") }
+        }
+    }, confirmButton = {
+        TextButton(enabled = !busy, onClick = {
+            busy = true
+            scope.launch {
+                try {
+                    val original = capture.stagedFile(page.original)
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(original.path, options)
+                    val crop = Rect((options.outWidth * left).toInt(), (options.outHeight * top).toInt(), (options.outWidth * (1f - right)).toInt(), (options.outHeight * (1f - bottom)).toInt())
+                    val changed = capture.transform(page, crop, turns)
+                    pages = pages.toMutableList().also { it[selected] = changed }
+                    selected = -1
+                    left = 0f; right = 0f; top = 0f; bottom = 0f; turns = 0
+                } catch (error: Exception) { message = error.message ?: "Could not edit page" }
+                busy = false
+            }
+        }) { Text("Apply") }
+    }, dismissButton = { TextButton(onClick = { selected = -1 }) { Text("Cancel") } })
+}
+
+@Composable private fun CropSlider(label: String, value: Float, max: Float, onChange: (Float) -> Unit) {
+    Text("$label ${(value * 100).toInt()}%")
+    Slider(value, onValueChange = onChange, modifier = Modifier.semantics { contentDescription = "$label crop margin" }, valueRange = 0f..max)
+}
+
+@Composable
+fun PreviewImage(file: File, label: String, modifier: Modifier = Modifier, maxEdge: Int = 1600) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, file.path, file.lastModified(), maxEdge) {
+        value = withContext(Dispatchers.IO) {
+            if (!file.exists()) null else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                val sample = generateSequence(1) { it * 2 }.first { maxOf(bounds.outWidth, bounds.outHeight) / it <= maxEdge }
+                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        }
+    }
+    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier.semantics { contentDescription = label }, contentScale = ContentScale.Fit)
+    else Text("Image unavailable", modifier.semantics { contentDescription = label })
+}
+
+@Composable
+fun ZoomablePhoto(file: File, originalFile: File, label: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        var showOriginal by remember { mutableStateOf(false) }
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offsetX by remember { mutableFloatStateOf(0f) }
+        var offsetY by remember { mutableFloatStateOf(0f) }
+        val state = rememberTransformableState { zoom, pan, _ ->
+            scale = (scale * zoom).coerceIn(1f, 5f)
+            offsetX += pan.x; offsetY += pan.y
+        }
+        Column(Modifier.fillMaxSize()) {
+            TextButton(onClick = onDismiss) { Text("Close photo") }
+            TextButton(onClick = { showOriginal = !showOriginal; scale = 1f; offsetX = 0f; offsetY = 0f }) { Text(if (showOriginal) "Show edited" else "Show original") }
+            PreviewImage(if (showOriginal) originalFile else file, "$label ${if (showOriginal) "original" else "edited"}", Modifier.fillMaxWidth().weight(1f).graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY).transformable(state), maxEdge = 4096)
+        }
+    }
+}
