@@ -29,9 +29,10 @@ class MainActivity : ComponentActivity() {
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
             .addMigrations(MIGRATION_1_2).build()
         val entries = EntryRepository(db)
+        val organization = OrganizationRepository(db)
         val capture = CaptureRepository(applicationContext, entries)
         val ocr = OcrRepository(db, capture)
-        lifecycleScope.launch { capture.recover(); setContent { JournalApp(entries, capture, ocr) } }
+        lifecycleScope.launch { capture.recover(); setContent { JournalApp(entries, organization, capture, ocr) } }
     }
 }
 
@@ -39,7 +40,7 @@ private val sections = listOf("Home", "Entry", "Calendar", "Notebooks", "Rainy B
 private fun route(label: String) = label.lowercase().replace(' ', '-')
 
 @Composable
-fun JournalApp(entries: EntryRepository, capture: CaptureRepository, ocr: OcrRepository) {
+fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository, ocr: OcrRepository) {
     val nav = rememberNavController()
     MaterialTheme {
         Column {
@@ -57,10 +58,13 @@ fun JournalApp(entries: EntryRepository, capture: CaptureRepository, ocr: OcrRep
                 composable("entry") { Placeholder("Entry", "Choose an entry on Home or capture paper pages.") }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
-                    EntryDetail(id, entries, capture, ocr)
+                    EntryDetail(id, entries, organization, capture, ocr)
                 }
-                composable("calendar") { Placeholder("Calendar", "Date browsing arrives in milestone 3.") }
-                composable("notebooks") { Placeholder("Notebooks", "Notebook browsing arrives in milestone 3.") }
+                composable("calendar") { CalendarScreen(entries) { nav.navigate("entry/$it") } }
+                composable("notebooks") { NotebooksScreen(organization) { nav.navigate("notebook/$it") } }
+                composable("notebook/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
+                    NotebookScreen(backStack.arguments?.getString("id").orEmpty(), organization) { nav.navigate("entry/$it") }
+                }
                 composable("rainy-box") { Placeholder("Rainy Box", "Reflections arrive in milestone 4.") }
                 composable("gratitude") { Placeholder("Gratitude", "Weekly gratitude arrives in milestone 4.") }
                 composable("settings") { Placeholder("Settings", "Preferences are stored for later user controls.") }

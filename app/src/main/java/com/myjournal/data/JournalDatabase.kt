@@ -45,6 +45,7 @@ interface EntryDao {
     @Query("UPDATE entries SET deletedAt = :at, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL") suspend fun softDelete(id: String, at: Long): Int
     @Query("UPDATE entries SET deletedAt = NULL, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NOT NULL") suspend fun restore(id: String, at: Long): Int
     @Query("UPDATE entries SET title = :title, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateTitle(id: String, title: String?, at: Long, expected: Long): Int
+    @Query("UPDATE entries SET notebookId = :notebookId, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL") suspend fun setNotebook(id: String, notebookId: String?, at: Long): Int
     @Transaction @Query("SELECT * FROM entries WHERE id = :id") suspend fun withTags(id: String): EntryWithTags?
 }
 
@@ -63,6 +64,7 @@ interface OrganizationDao {
     @Query("SELECT * FROM notebooks ORDER BY sortOrder, name") fun notebooks(): Flow<List<NotebookEntity>>
     @Query("SELECT * FROM tags ORDER BY nameNormalized") fun tags(): Flow<List<TagEntity>>
     @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC") suspend fun notebookEntries(id: String): List<EntryEntity>
+    @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC, createdAt DESC") fun observeNotebookEntries(id: String): Flow<List<EntryEntity>>
     @Query("SELECT e.* FROM entries e JOIN entry_tags et ON e.id = et.entryId WHERE et.tagId = :id AND e.deletedAt IS NULL ORDER BY e.journalDate DESC") suspend fun tagEntries(id: String): List<EntryEntity>
 }
 
