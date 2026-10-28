@@ -9,6 +9,13 @@
 - Min SDK 26 supports Java time APIs without desugaring. Target/compile SDK 36 meets the 2026 Play target requirement. AndroidX UI dependencies are pinned to versions compatible with AGP 8.13 and compile SDK 36; review them for security updates before release.
 - Week start defaults to locale; DataStore preserves user choices. Lock timeout and future OCR toggle are stored but the security and OCR behavior are later milestones.
 
+## Milestone 1 decisions
+
+- Room version 2 replaces the milestone 0 drawing placeholder with ordered `page_images`; the explicit 1→2 migration retains entries and drops placeholder pages, which had no supported image content. OCR rows were also placeholders and are recreated against image pages.
+- Private staging is deleted on draft exit and app startup. Files move to durable storage before the Room transaction; startup recovery removes durable files not referenced by committed pages. A failed commit moves them back to the draft.
+- The original is a full-resolution, orientation-normalized JPEG, quality 95, with EXIF removed by re-encoding. The editable display copy is separate. Import rejects images over 30 MB or 16 MP to bound memory use. Duplicate imports are treated as separate pages.
+- This milestone's stored originals, edits, and thumbnails remain plaintext pending milestone 5 encryption. Android backup stays disabled. Only fictional photos are appropriate.
+
 ## Privacy release gate
 
 Do not enter real journal content or distribute this development app for personal use. Before public release: encrypted Room database and payloads, app lock, encrypted backup and recovery, on-device OCR, accessibility and offline verification, threat model and privacy policy, and a migration/restore test on another device.

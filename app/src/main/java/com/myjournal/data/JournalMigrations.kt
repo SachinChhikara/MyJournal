@@ -1,0 +1,17 @@
+package com.myjournal.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Milestone 0 pages had no image payload. Keep entries; replace the unused drawing placeholder.
+        db.execSQL("DROP TABLE ocr_pages")
+        db.execSQL("DROP TABLE pages")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `page_images` (`id` TEXT NOT NULL, `entryId` TEXT NOT NULL, `position` INTEGER NOT NULL, `imageRef` TEXT NOT NULL, `originalRef` TEXT NOT NULL, `thumbnailRef` TEXT NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, `source` TEXT NOT NULL, `imageRevision` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`entryId`) REFERENCES `entries`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_page_images_entryId` ON `page_images` (`entryId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_page_images_entryId_position` ON `page_images` (`entryId`, `position`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `ocr_pages` (`pageId` TEXT NOT NULL, `text` TEXT NOT NULL, `modelVersion` TEXT NOT NULL, `sourceRevision` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`pageId`), FOREIGN KEY(`pageId`) REFERENCES `page_images`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_ocr_pages_updatedAt` ON `ocr_pages` (`updatedAt`)")
+    }
+}
