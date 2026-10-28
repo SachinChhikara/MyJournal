@@ -1,0 +1,39 @@
+package com.myjournal.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Context
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class JournalDatabaseTest {
+    private lateinit var db: JournalDatabase
+    @Before fun setup() { db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), JournalDatabase::class.java).build() }
+    @After fun close() = db.close()
+    @Test fun dateRangeOrderedAndPersistentRepositoryRead() = runBlocking {
+        val repo = EntryRepository(db) { 100L }
+        val early = repo.create(LocalDate.parse("2026-01-01"), "Fictional A")
+        val late = repo.create(LocalDate.parse("2026-01-03"), "Fictional B")
+        assertEquals(listOf(late.id, early.id), repo.range(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-03")).map { it.id })
+        assertEquals(early, repo.load(early.id))
+    }
+    @Test fun foreignKeysAndTagNotebookAssociations() = runBlocking {
+        val org = OrganizationRepository(db)
+        val notebook = FictionalFixtures.notebook()
+        db.organization().insertNotebook(notebook)
+        val tag = org.addTag("Fictional")
+        val entry = EntryRepository(db).create(LocalDate.parse("2026-02-01"), FictionalFixtures.entry().title, notebook.id)
+        org.tagEntry(entry.id, tag.id)
+        assertEquals(entry.id, org.entriesInNotebook(notebook.id).single().id)
+        assertEquals(tag.id, db.entries().withTags(entry.id)!!.tags.single().id)
+        assertEquals(entry.id, org.entriesWithTag(tag.id).single().id)
+        try { org.tagEntry("missing", tag.id); fail("Foreign key not enforced") } catch (_: android.database.sqlite.SQLiteConstraintException) { }
+    }
+}

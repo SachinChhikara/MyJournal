@@ -1,0 +1,44 @@
+package com.myjournal.data
+
+import androidx.room.withTransaction
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+
+class EntryRepository(private val db: JournalDatabase, private val clock: () -> Long = System::currentTimeMillis) {
+    fun observe(): Flow<List<EntryEntity>> = db.entries().observeAll()
+    suspend fun create(date: LocalDate, title: String?, notebookId: String? = null): EntryEntity {
+        val now = clock()
+        val entry = EntryEntity(UUID.randomUUID().toString(), date.toString(), title, now, now, notebookId, "JOURNAL")
+        db.entries().insert(entry)
+        return entry
+    }
+    suspend fun load(id: String) = db.entries().get(id)
+    suspend fun range(start: LocalDate, end: LocalDate) = db.entries().inDateRange(start.toString(), end.toString())
+    suspend fun saveTitle(id: String, title: String?, expectedRevision: Long): Boolean = db.entries().updateTitle(id, title, clock(), expectedRevision) == 1
+    suspend fun delete(id: String): Boolean = db.entries().softDelete(id, clock()) == 1
+    suspend fun restore(id: String): Boolean = db.entries().restore(id, clock()) == 1
+    suspend fun savePage(entryId: String, page: PageEntity, expectedRevision: Long? = null): Boolean = db.withTransaction {
+        check(db.entries().get(entryId)?.deletedAt == null) { "Entry unavailable" }
+        if (expectedRevision == null) { db.pages().insert(page); true }
+        else db.pages().saveRevision(page.id, page.strokePayloadRef, expectedRevision) == 1
+    }
+    suspend fun pages(entryId: String) = db.pages().forEntry(entryId)
+}
+
+class OrganizationRepository(private val db: JournalDatabase) {
+    fun notebooks() = db.organization().notebooks()
+    fun tags() = db.organization().tags()
+    suspend fun addNotebook(name: String, color: Int? = null, order: Int = 0) = NotebookEntity(UUID.randomUUID().toString(), name, color, order).also { db.organization().insertNotebook(it) }
+    suspend fun addTag(name: String) = TagEntity(UUID.randomUUID().toString(), name.trim().lowercase(), name.trim()).also { db.organization().insertTag(it) }
+    suspend fun tagEntry(entryId: String, tagId: String) = db.organization().associate(EntryTagEntity(entryId, tagId))
+    suspend fun entriesInNotebook(id: String) = db.organization().notebookEntries(id)
+    suspend fun entriesWithTag(id: String) = db.organization().tagEntries(id)
+}
+
+class ReflectionRepository(private val db: JournalDatabase) {
+    suspend fun create(type: String, sourceEntryId: String?, revealAt: Long?, weekStartDate: LocalDate?, now: Long): ReflectionEntity =
+        ReflectionEntity(UUID.randomUUID().toString(), type, sourceEntryId, null, revealAt, weekStartDate?.toString(), now).also { db.reflections().insert(it) }
+    suspend fun due(now: Long) = db.reflections().due(now)
+    suspend fun forWeek(date: LocalDate) = db.reflections().forWeek(date.toString())
+}

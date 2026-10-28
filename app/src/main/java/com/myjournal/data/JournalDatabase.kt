@@ -1,0 +1,76 @@
+package com.myjournal.data
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "notebooks")
+data class NotebookEntity(@PrimaryKey val id: String, val name: String, val color: Int?, val sortOrder: Int)
+
+@Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = NotebookEntity::class, parentColumns = ["id"], childColumns = ["notebookId"], onDelete = ForeignKey.SET_NULL)], indices = [Index("journalDate"), Index("notebookId"), Index("updatedAt")])
+data class EntryEntity(@PrimaryKey val id: String, val journalDate: String, val title: String?, val createdAt: Long, val updatedAt: Long, val notebookId: String?, val kind: String, val deletedAt: Long? = null, val revision: Long = 0)
+
+@Entity(tableName = "pages", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId"), Index(value = ["entryId", "position"], unique = true)])
+data class PageEntity(@PrimaryKey val id: String, val entryId: String, val position: Int, val strokePayloadRef: String?, val canvasVersion: Int, val revision: Long = 0)
+
+@Entity(tableName = "tags", indices = [Index(value = ["nameNormalized"], unique = true)])
+data class TagEntity(@PrimaryKey val id: String, val nameNormalized: String, val displayName: String)
+
+@Entity(tableName = "entry_tags", primaryKeys = ["entryId", "tagId"], foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)], indices = [Index("tagId")])
+data class EntryTagEntity(val entryId: String, val tagId: String)
+
+@Entity(tableName = "ocr_pages", foreignKeys = [ForeignKey(entity = PageEntity::class, parentColumns = ["id"], childColumns = ["pageId"], onDelete = ForeignKey.CASCADE)], indices = [Index("updatedAt")])
+data class OcrPageEntity(@PrimaryKey val pageId: String, val text: String, val modelVersion: String, val sourceRevision: Long, val updatedAt: Long)
+
+@Entity(tableName = "reflections", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["sourceEntryId"], onDelete = ForeignKey.SET_NULL)], indices = [Index("sourceEntryId"), Index("revealAt"), Index("weekStartDate")])
+data class ReflectionEntity(@PrimaryKey val id: String, val type: String, val sourceEntryId: String?, val bodyRef: String?, val revealAt: Long?, val weekStartDate: String?, val createdAt: Long)
+
+@Entity(tableName = "attachments", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
+data class AttachmentEntity(@PrimaryKey val id: String, val entryId: String, val mimeType: String, val encryptedRef: String, val size: Long)
+
+data class EntryWithTags(@Embedded val entry: EntryEntity, @Relation(parentColumn = "id", entityColumn = "id", associateBy = Junction(EntryTagEntity::class, parentColumn = "entryId", entityColumn = "tagId")) val tags: List<TagEntity>)
+
+@Dao
+interface EntryDao {
+    @Insert suspend fun insert(entry: EntryEntity)
+    @Update suspend fun update(entry: EntryEntity)
+    @Query("SELECT * FROM entries WHERE id = :id") suspend fun get(id: String): EntryEntity?
+    @Query("SELECT * FROM entries WHERE deletedAt IS NULL ORDER BY journalDate DESC, createdAt DESC") fun observeAll(): Flow<List<EntryEntity>>
+    @Query("SELECT * FROM entries WHERE deletedAt IS NULL AND journalDate BETWEEN :start AND :end ORDER BY journalDate DESC, createdAt DESC") suspend fun inDateRange(start: String, end: String): List<EntryEntity>
+    @Query("UPDATE entries SET deletedAt = :at, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL") suspend fun softDelete(id: String, at: Long): Int
+    @Query("UPDATE entries SET deletedAt = NULL, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NOT NULL") suspend fun restore(id: String, at: Long): Int
+    @Query("UPDATE entries SET title = :title, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateTitle(id: String, title: String?, at: Long, expected: Long): Int
+    @Transaction @Query("SELECT * FROM entries WHERE id = :id") suspend fun withTags(id: String): EntryWithTags?
+}
+
+@Dao
+interface PageDao {
+    @Insert suspend fun insert(page: PageEntity)
+    @Query("SELECT * FROM pages WHERE entryId = :entryId ORDER BY position") suspend fun forEntry(entryId: String): List<PageEntity>
+    @Query("UPDATE pages SET strokePayloadRef = :ref, revision = revision + 1 WHERE id = :id AND revision = :expected") suspend fun saveRevision(id: String, ref: String?, expected: Long): Int
+}
+
+@Dao
+interface OrganizationDao {
+    @Insert suspend fun insertNotebook(notebook: NotebookEntity)
+    @Insert suspend fun insertTag(tag: TagEntity)
+    @Insert suspend fun associate(link: EntryTagEntity)
+    @Query("SELECT * FROM notebooks ORDER BY sortOrder, name") fun notebooks(): Flow<List<NotebookEntity>>
+    @Query("SELECT * FROM tags ORDER BY nameNormalized") fun tags(): Flow<List<TagEntity>>
+    @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC") suspend fun notebookEntries(id: String): List<EntryEntity>
+    @Query("SELECT e.* FROM entries e JOIN entry_tags et ON e.id = et.entryId WHERE et.tagId = :id AND e.deletedAt IS NULL ORDER BY e.journalDate DESC") suspend fun tagEntries(id: String): List<EntryEntity>
+}
+
+@Dao
+interface ReflectionDao {
+    @Insert suspend fun insert(reflection: ReflectionEntity)
+    @Query("SELECT * FROM reflections WHERE revealAt <= :now ORDER BY revealAt") suspend fun due(now: Long): List<ReflectionEntity>
+    @Query("SELECT * FROM reflections WHERE weekStartDate = :date ORDER BY createdAt") suspend fun forWeek(date: String): List<ReflectionEntity>
+}
+
+@Database(entities = [EntryEntity::class, PageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class], version = 1, exportSchema = true)
+abstract class JournalDatabase : RoomDatabase() {
+    abstract fun entries(): EntryDao
+    abstract fun pages(): PageDao
+    abstract fun organization(): OrganizationDao
+    abstract fun reflections(): ReflectionDao
+}
