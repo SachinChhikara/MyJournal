@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
-            .build()
+            .addMigrations(MIGRATION_1_2).build()
         val entries = EntryRepository(db)
         setContent { JournalApp(entries) }
     }

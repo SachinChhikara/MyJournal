@@ -18,12 +18,16 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
     suspend fun saveTitle(id: String, title: String?, expectedRevision: Long): Boolean = db.entries().updateTitle(id, title, clock(), expectedRevision) == 1
     suspend fun delete(id: String): Boolean = db.entries().softDelete(id, clock()) == 1
     suspend fun restore(id: String): Boolean = db.entries().restore(id, clock()) == 1
-    suspend fun savePage(entryId: String, page: PageEntity, expectedRevision: Long? = null): Boolean = db.withTransaction {
-        check(db.entries().get(entryId)?.deletedAt == null) { "Entry unavailable" }
-        if (expectedRevision == null) { db.pages().insert(page); true }
-        else db.pages().saveRevision(page.id, page.strokePayloadRef, expectedRevision) == 1
-    }
     suspend fun pages(entryId: String) = db.pages().forEntry(entryId)
+    suspend fun referencedImageFiles(): Set<String> = db.pages().allRefs().toSet()
+    suspend fun createWithPages(date: LocalDate, title: String?, pages: List<PageImageEntity>): EntryEntity = db.withTransaction {
+        require(pages.isNotEmpty())
+        val now = clock()
+        val entry = EntryEntity(pages.first().entryId, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() }, now, now, null, "JOURNAL")
+        db.entries().insert(entry)
+        pages.forEachIndexed { index, page -> db.pages().insert(page.copy(position = index)) }
+        entry
+    }
 }
 
 class OrganizationRepository(private val db: JournalDatabase) {

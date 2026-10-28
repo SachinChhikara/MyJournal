@@ -9,8 +9,8 @@ data class NotebookEntity(@PrimaryKey val id: String, val name: String, val colo
 @Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = NotebookEntity::class, parentColumns = ["id"], childColumns = ["notebookId"], onDelete = ForeignKey.SET_NULL)], indices = [Index("journalDate"), Index("notebookId"), Index("updatedAt")])
 data class EntryEntity(@PrimaryKey val id: String, val journalDate: String, val title: String?, val createdAt: Long, val updatedAt: Long, val notebookId: String?, val kind: String, val deletedAt: Long? = null, val revision: Long = 0)
 
-@Entity(tableName = "pages", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId"), Index(value = ["entryId", "position"], unique = true)])
-data class PageEntity(@PrimaryKey val id: String, val entryId: String, val position: Int, val strokePayloadRef: String?, val canvasVersion: Int, val revision: Long = 0)
+@Entity(tableName = "page_images", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId"), Index(value = ["entryId", "position"], unique = true)])
+data class PageImageEntity(@PrimaryKey val id: String, val entryId: String, val position: Int, val imageRef: String, val originalRef: String, val thumbnailRef: String, val width: Int, val height: Int, val source: String, val imageRevision: Long = 0)
 
 @Entity(tableName = "tags", indices = [Index(value = ["nameNormalized"], unique = true)])
 data class TagEntity(@PrimaryKey val id: String, val nameNormalized: String, val displayName: String)
@@ -18,7 +18,7 @@ data class TagEntity(@PrimaryKey val id: String, val nameNormalized: String, val
 @Entity(tableName = "entry_tags", primaryKeys = ["entryId", "tagId"], foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)], indices = [Index("tagId")])
 data class EntryTagEntity(val entryId: String, val tagId: String)
 
-@Entity(tableName = "ocr_pages", foreignKeys = [ForeignKey(entity = PageEntity::class, parentColumns = ["id"], childColumns = ["pageId"], onDelete = ForeignKey.CASCADE)], indices = [Index("updatedAt")])
+@Entity(tableName = "ocr_pages", foreignKeys = [ForeignKey(entity = PageImageEntity::class, parentColumns = ["id"], childColumns = ["pageId"], onDelete = ForeignKey.CASCADE)], indices = [Index("updatedAt")])
 data class OcrPageEntity(@PrimaryKey val pageId: String, val text: String, val modelVersion: String, val sourceRevision: Long, val updatedAt: Long)
 
 @Entity(tableName = "reflections", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["sourceEntryId"], onDelete = ForeignKey.SET_NULL)], indices = [Index("sourceEntryId"), Index("revealAt"), Index("weekStartDate")])
@@ -44,9 +44,9 @@ interface EntryDao {
 
 @Dao
 interface PageDao {
-    @Insert suspend fun insert(page: PageEntity)
-    @Query("SELECT * FROM pages WHERE entryId = :entryId ORDER BY position") suspend fun forEntry(entryId: String): List<PageEntity>
-    @Query("UPDATE pages SET strokePayloadRef = :ref, revision = revision + 1 WHERE id = :id AND revision = :expected") suspend fun saveRevision(id: String, ref: String?, expected: Long): Int
+    @Insert suspend fun insert(page: PageImageEntity)
+    @Query("SELECT * FROM page_images WHERE entryId = :entryId ORDER BY position") suspend fun forEntry(entryId: String): List<PageImageEntity>
+    @Query("SELECT imageRef FROM page_images UNION SELECT originalRef FROM page_images UNION SELECT thumbnailRef FROM page_images") suspend fun allRefs(): List<String>
 }
 
 @Dao
@@ -67,7 +67,7 @@ interface ReflectionDao {
     @Query("SELECT * FROM reflections WHERE weekStartDate = :date ORDER BY createdAt") suspend fun forWeek(date: String): List<ReflectionEntity>
 }
 
-@Database(entities = [EntryEntity::class, PageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class], version = 1, exportSchema = true)
+@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class], version = 2, exportSchema = true)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun pages(): PageDao
