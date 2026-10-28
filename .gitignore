@@ -1,7 +1,25 @@
+# Local build state and generated outputs
 .gradle/
-.idea/
+.kotlin/
 build/
-app/build/
-local.properties
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.hprof
+*.log
+
+# IDE and machine-specific configuration
+.idea/
+.vscode/
+.fleet/
 *.iml
+local.properties
 .tooling/
+.DS_Store
+Thumbs.db
+
+# Signing keys must stay outside the repository
+*.jks
+*.keystore
