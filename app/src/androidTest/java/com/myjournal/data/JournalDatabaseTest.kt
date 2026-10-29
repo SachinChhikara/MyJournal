@@ -36,4 +36,16 @@ class JournalDatabaseTest {
         assertEquals(entry.id, org.entriesWithTag(tag.id).single().id)
         try { org.tagEntry("missing", tag.id); fail("Foreign key not enforced") } catch (_: android.database.sqlite.SQLiteConstraintException) { }
     }
+    @Test fun notebookAssignmentAndRemovalPreserveEntry() = runBlocking {
+        val entries = EntryRepository(db) { 200L }
+        val org = OrganizationRepository(db)
+        val notebook = org.addNotebook("  Fictional notes  ")
+        val entry = entries.create(LocalDate.parse("2026-03-04"), "Sample")
+        assertEquals("Fictional notes", notebook.name)
+        assertTrue(entries.setNotebook(entry.id, notebook.id))
+        assertEquals(entry.id, org.entriesInNotebook(notebook.id).single().id)
+        assertTrue(entries.setNotebook(entry.id, null))
+        assertTrue(org.entriesInNotebook(notebook.id).isEmpty())
+        assertNotNull(entries.load(entry.id))
+    }
 }

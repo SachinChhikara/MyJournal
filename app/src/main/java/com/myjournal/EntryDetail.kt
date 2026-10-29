@@ -1,6 +1,7 @@
 package com.myjournal
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -12,7 +13,7 @@ import com.myjournal.data.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository, ocr: OcrRepository) {
+fun EntryDetail(id: String, entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository, ocr: OcrRepository) {
     val scope = rememberCoroutineScope()
     var entry by remember(id) { mutableStateOf<EntryEntity?>(null) }
     var pages by remember(id) { mutableStateOf<List<PageImageEntity>>(emptyList()) }
@@ -24,6 +25,7 @@ fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository
     var savedTranscription by remember(id) { mutableStateOf<OcrPageEntity?>(null) }
     var ocrBusy by remember(id) { mutableStateOf(false) }
     var replaceDraft by remember(id) { mutableStateOf(false) }
+    val notebooks by organization.notebooks().collectAsState(initial = emptyList())
     LaunchedEffect(id) {
         entry = entries.load(id)
         title = entry?.title.orEmpty()
@@ -36,6 +38,13 @@ fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Entry · ${entry?.journalDate.orEmpty()}", style = MaterialTheme.typography.headlineSmall)
+        Text("Notebook: ${notebooks.find { it.id == entry?.notebookId }?.name ?: "None"}")
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+            TextButton(onClick = { scope.launch { entries.setNotebook(id, null); entry = entries.load(id) } }) { Text("None") }
+            notebooks.forEach { notebook ->
+                TextButton(onClick = { scope.launch { entries.setNotebook(id, notebook.id); entry = entries.load(id) } }) { Text(notebook.name) }
+            }
+        }
         OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth())
         TextButton(enabled = entry != null, onClick = {
             val current = entry ?: return@TextButton

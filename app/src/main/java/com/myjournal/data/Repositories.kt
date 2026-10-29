@@ -16,6 +16,7 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
     suspend fun load(id: String) = db.entries().get(id)
     suspend fun range(start: LocalDate, end: LocalDate) = db.entries().inDateRange(start.toString(), end.toString())
     suspend fun saveTitle(id: String, title: String?, expectedRevision: Long): Boolean = db.entries().updateTitle(id, title, clock(), expectedRevision) == 1
+    suspend fun setNotebook(id: String, notebookId: String?): Boolean = db.entries().setNotebook(id, notebookId, clock()) == 1
     suspend fun delete(id: String): Boolean = db.entries().softDelete(id, clock()) == 1
     suspend fun restore(id: String): Boolean = db.entries().restore(id, clock()) == 1
     suspend fun pages(entryId: String) = db.pages().forEntry(entryId)
@@ -33,9 +34,14 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
 class OrganizationRepository(private val db: JournalDatabase) {
     fun notebooks() = db.organization().notebooks()
     fun tags() = db.organization().tags()
-    suspend fun addNotebook(name: String, color: Int? = null, order: Int = 0) = NotebookEntity(UUID.randomUUID().toString(), name, color, order).also { db.organization().insertNotebook(it) }
+    suspend fun addNotebook(name: String, color: Int? = null, order: Int = 0): NotebookEntity {
+        val clean = name.trim()
+        require(clean.isNotEmpty())
+        return NotebookEntity(UUID.randomUUID().toString(), clean, color, order).also { db.organization().insertNotebook(it) }
+    }
     suspend fun addTag(name: String) = TagEntity(UUID.randomUUID().toString(), name.trim().lowercase(), name.trim()).also { db.organization().insertTag(it) }
     suspend fun tagEntry(entryId: String, tagId: String) = db.organization().associate(EntryTagEntity(entryId, tagId))
+    fun observeNotebookEntries(id: String) = db.organization().observeNotebookEntries(id)
     suspend fun entriesInNotebook(id: String) = db.organization().notebookEntries(id)
     suspend fun entriesWithTag(id: String) = db.organization().tagEntries(id)
 }
