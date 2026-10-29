@@ -18,4 +18,11 @@
 
 ## Privacy release gate
 
+## Milestone 2 decisions
+
+- Photo transcription uses the bundled, on-device ML Kit Text Recognition v2 Latin model. The app does not request internet access for OCR.
+- Recognition starts only when the user asks for it on a saved page. The text is a draft until the user reviews and saves it. Users can edit the transcription directly and can also save a manual transcription.
+- The existing `ocr_pages` table stores one transcription per page. `modelVersion` distinguishes machine drafts from reviewed text. Re-running recognition on a draft requires confirmation because it replaces unsaved edits. Reviewed text is never automatically overwritten.
+- ML Kit's image recognizer does not train itself from corrections. Personal handwriting adaptation is deferred until measured accuracy and an appropriate private training approach are available.
+
 Do not enter real journal content or distribute this development app for personal use. Before public release: encrypted Room database and payloads, app lock, encrypted backup and recovery, on-device OCR, accessibility and offline verification, threat model and privacy policy, and a migration/restore test on another device.

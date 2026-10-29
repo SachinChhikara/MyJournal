@@ -12,17 +12,27 @@ import com.myjournal.data.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository) {
+fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository, ocr: OcrRepository) {
     val scope = rememberCoroutineScope()
     var entry by remember(id) { mutableStateOf<EntryEntity?>(null) }
     var pages by remember(id) { mutableStateOf<List<PageImageEntity>>(emptyList()) }
     var title by remember(id) { mutableStateOf("") }
     var viewing by remember(id) { mutableIntStateOf(-1) }
     var message by remember(id) { mutableStateOf<String?>(null) }
+    var selectedPage by remember(id) { mutableIntStateOf(-1) }
+    var transcription by remember(id) { mutableStateOf("") }
+    var savedTranscription by remember(id) { mutableStateOf<OcrPageEntity?>(null) }
+    var ocrBusy by remember(id) { mutableStateOf(false) }
+    var replaceDraft by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
         entry = entries.load(id)
         title = entry?.title.orEmpty()
         pages = entries.pages(id)
+    }
+    LaunchedEffect(id, selectedPage) {
+        val page = pages.getOrNull(selectedPage)
+        savedTranscription = page?.let { ocr.load(it.id) }
+        transcription = savedTranscription?.text.orEmpty()
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Entry · ${entry?.journalDate.orEmpty()}", style = MaterialTheme.typography.headlineSmall)
@@ -42,9 +52,12 @@ fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository
         message?.let { Text(it) }
         LazyColumn {
             itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
-                Row(Modifier.fillMaxWidth().clickable { viewing = index }.padding(vertical = 8.dp)) {
-                    PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail", Modifier.size(120.dp))
-                    Text("Page ${index + 1} · tap to zoom", modifier = Modifier.padding(12.dp))
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { viewing = index }) {
+                        PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail", Modifier.size(120.dp))
+                        Text("Page ${index + 1} · tap photo to zoom", modifier = Modifier.padding(12.dp))
+                    }
+                    TextButton(onClick = { selectedPage = index }) { Text("View or transcribe page ${index + 1}") }
                 }
             }
         }
@@ -52,4 +65,48 @@ fun EntryDetail(id: String, entries: EntryRepository, capture: CaptureRepository
     pages.getOrNull(viewing)?.let { page ->
         ZoomablePhoto(capture.imageFile(page.imageRef), capture.imageFile(page.originalRef), "Page ${viewing + 1} photo", onDismiss = { viewing = -1 })
     }
+    pages.getOrNull(selectedPage)?.let { page ->
+        AlertDialog(onDismissRequest = { if (!ocrBusy) selectedPage = -1 },
+            title = { Text("Page ${selectedPage + 1} transcription") },
+            text = {
+                Column {
+                    Text("Review the photo before saving. Handwriting recognition can make mistakes.")
+                    PreviewImage(capture.imageFile(page.imageRef), "Page ${selectedPage + 1} photo for transcription", Modifier.fillMaxWidth().height(160.dp))
+                    Text(if (savedTranscription?.modelVersion == "reviewed") "Reviewed text" else "Machine draft")
+                    if (ocrBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    OutlinedTextField(transcription, { transcription = it }, enabled = !ocrBusy,
+                        label = { Text("Transcription") }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), minLines = 6)
+                    if (savedTranscription == null) TextButton(enabled = !ocrBusy, onClick = {
+                        ocrBusy = true
+                        scope.launch {
+                            try { savedTranscription = ocr.recognize(page); transcription = savedTranscription?.text.orEmpty(); message = "Draft ready for review" }
+                            catch (error: Exception) { message = error.message ?: "Could not recognize page" }
+                            finally { ocrBusy = false }
+                        }
+                    }) { Text("Recognize photo on device") }
+                    else if (savedTranscription?.modelVersion != "reviewed") TextButton(enabled = !ocrBusy, onClick = { replaceDraft = true }) { Text("Recognize again") }
+                }
+            },
+            confirmButton = { TextButton(enabled = !ocrBusy, onClick = {
+                ocrBusy = true
+                scope.launch {
+                    try { savedTranscription = ocr.saveReviewed(page, transcription); message = "Transcription saved"; selectedPage = -1 }
+                    catch (error: Exception) { message = error.message ?: "Could not save transcription" }
+                    finally { ocrBusy = false }
+                }
+            }) { Text("Save reviewed text") } },
+            dismissButton = { TextButton(enabled = !ocrBusy, onClick = { selectedPage = -1 }) { Text("Cancel") } })
+    }
+    if (replaceDraft) AlertDialog(onDismissRequest = { replaceDraft = false }, title = { Text("Replace draft?") },
+        text = { Text("Recognition will replace unsaved edits on this page.") },
+        confirmButton = { TextButton(onClick = {
+            replaceDraft = false
+            val page = pages.getOrNull(selectedPage) ?: return@TextButton
+            ocrBusy = true
+            scope.launch {
+                try { savedTranscription = ocr.recognize(page); transcription = savedTranscription?.text.orEmpty() }
+                catch (error: Exception) { message = error.message ?: "Could not recognize page" }
+                finally { ocrBusy = false }
+            }
+        }) { Text("Replace") } }, dismissButton = { TextButton(onClick = { replaceDraft = false }) { Text("Cancel") } })
 }
