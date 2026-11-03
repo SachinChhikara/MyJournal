@@ -14,11 +14,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -90,26 +92,34 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importUris(it, "PHOTO_PICKER") }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importUris(it, "DOCUMENT_PICKER") }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text("Capture paper pages", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        TextButton(onClick = {
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("A new page", style = MaterialTheme.typography.headlineLarge)
+        Text("Keep this moment close.", color = MutedInk)
+        Spacer(Modifier.height(16.dp))
+        PaperCardSurface(Modifier.fillMaxWidth()) {
+        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            shape = RoundedCornerShape(24.dp))
+        JournalSoftButton(onClick = {
             DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-        }) { Text("Date written: $date") }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(enabled = !busy, onClick = {
+        }, modifier = Modifier.fillMaxWidth()) { Text("Date written: $date") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            JournalSoftButton(enabled = !busy, onClick = {
                 try { retakeIndex = -1; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
                 catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
             }) { Text("Camera") }
-            Button(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Photos") }
-            Button(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("Files") }
+            JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Photos") }
+            JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("Files") }
         }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Your pages", style = MaterialTheme.typography.titleLarge)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
+                PaperCardSurface(Modifier.fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PreviewImage(capture.stagedFile(page.thumbnail), "Page ${index + 1} preview", Modifier.size(72.dp).clickable { selected = index })
+                    PreviewImage(capture.stagedFile(page.thumbnail), "Page ${index + 1} preview", Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable { selected = index })
                     Column {
                         Text("Page ${index + 1} · ${page.width} × ${page.height}")
                         Row {
@@ -126,16 +136,17 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
                         }
                     }
                 }
+                }
             }
         }
-        Button(enabled = pages.isNotEmpty() && !busy, onClick = {
+        JournalPrimaryButton(enabled = pages.isNotEmpty() && !busy, onClick = {
             busy = true
             scope.launch {
                 try { val id = capture.commit(date, title, pages).id; pages = emptyList(); onSaved(id) }
                 catch (error: Exception) { message = error.message ?: "Could not save entry" }
                 busy = false
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Save ${pages.size} page${if (pages.size == 1) "" else "s"}") }
+        }, modifier = Modifier.fillMaxWidth().height(58.dp)) { Text("Save ${pages.size} page${if (pages.size == 1) "" else "s"}") }
     }
 
     val page = pages.getOrNull(selected)
@@ -175,7 +186,7 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
 }
 
 @Composable
-fun PreviewImage(file: File, label: String, modifier: Modifier = Modifier, maxEdge: Int = 1600) {
+fun PreviewImage(file: File, label: String, modifier: Modifier = Modifier, maxEdge: Int = 1600, contentScale: ContentScale = ContentScale.Fit) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, file.path, file.lastModified(), maxEdge) {
         value = withContext(Dispatchers.IO) {
             if (!file.exists()) null else {
@@ -186,7 +197,7 @@ fun PreviewImage(file: File, label: String, modifier: Modifier = Modifier, maxEd
             }
         }
     }
-    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier.semantics { contentDescription = label }, contentScale = ContentScale.Fit)
+    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier.semantics { contentDescription = label }, contentScale = contentScale)
     else Text("Image unavailable", modifier.semantics { contentDescription = label })
 }
 

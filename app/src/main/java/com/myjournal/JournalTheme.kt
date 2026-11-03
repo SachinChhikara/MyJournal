@@ -1,33 +1,63 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
 package com.myjournal
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.dp
 
 internal val Paper = Color(0xFFF7F1E6)
 internal val PaperCard = Color(0xFFFFFBF4)
+internal val WarmPaper = Color(0xFFFFF0D9)
 internal val Ink = Color(0xFF34271F)
 internal val MutedInk = Color(0xFF766458)
-internal val Sage = Color(0xFF667355)
-internal val PaleSage = Color(0xFFE4E9DA)
+internal val Sage = Color(0xFF718064)
+internal val PaleSage = Color(0xFFE9ECDD)
 internal val Terracotta = Color(0xFFB66C4D)
+internal val Blush = Color(0xFFF3E3D9)
 internal val SoftLine = Color(0xFFE7DBCA)
 
 private val journalColors = lightColorScheme(
     primary = Sage, onPrimary = PaperCard, primaryContainer = PaleSage,
-    secondary = Terracotta, background = Paper, onBackground = Ink,
+    secondary = Terracotta, secondaryContainer = Blush, onSecondaryContainer = Ink,
+    background = Paper, onBackground = Ink,
     surface = PaperCard, onSurface = Ink, surfaceVariant = Color(0xFFF0E7D9),
     onSurfaceVariant = MutedInk, outline = SoftLine, error = Color(0xFF9D453A)
+)
+
+private val lora = FontFamily(Font(R.font.lora, weight = FontWeight.Normal,
+    variationSettings = FontVariation.Settings(FontVariation.weight(400))))
+private val nunito = FontFamily(
+    Font(R.font.nunito, weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.nunito, weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.nunito, weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.nunito, weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700)))
 )
 
 @Composable
@@ -35,16 +65,22 @@ internal fun JournalTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = journalColors,
         typography = Typography(
-            headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif, color = Ink),
-            headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif, color = Ink),
-            headlineSmall = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif, color = Ink),
-            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif, color = Ink),
-            titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif, color = Ink)
+            headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = lora),
+            headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = lora),
+            headlineSmall = MaterialTheme.typography.headlineSmall.copy(fontFamily = lora),
+            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = lora),
+            titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = lora),
+            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = nunito),
+            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = nunito),
+            bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = nunito),
+            labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = nunito),
+            labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = nunito),
+            labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = nunito)
         ),
         shapes = Shapes(
-            small = RoundedCornerShape(12.dp),
-            medium = RoundedCornerShape(20.dp),
-            large = RoundedCornerShape(28.dp)
+            small = RoundedCornerShape(18.dp),
+            medium = RoundedCornerShape(26.dp),
+            large = RoundedCornerShape(32.dp)
         ),
         content = content
     )
@@ -74,8 +110,125 @@ internal fun BotanicalSprig(modifier: Modifier = Modifier, color: Color = Sage) 
 }
 
 @Composable
+internal fun PaintedSprig(modifier: Modifier = Modifier) {
+    Image(painter = painterResource(R.drawable.botanical_sprig), contentDescription = null,
+        modifier = modifier, contentScale = ContentScale.Fit)
+}
+
+@Composable
+internal fun PaperTexture(modifier: Modifier = Modifier, tint: Color = WarmPaper, alpha: Float = .76f) {
+    Image(painter = painterResource(R.drawable.paper_texture), contentDescription = null,
+        modifier = modifier, alpha = alpha, colorFilter = ColorFilter.tint(tint, BlendMode.Multiply),
+        contentScale = ContentScale.Crop)
+}
+
+@Composable
 internal fun PaperCardSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier, color = PaperCard, shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp) {
-        Column(Modifier.padding(16.dp), content = content)
+    Surface(modifier, color = PaperCard, shape = RoundedCornerShape(28.dp), shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, SoftLine.copy(alpha = .35f))) {
+        Box {
+            PaperTexture(Modifier.matchParentSize(), tint = PaperCard, alpha = .92f)
+            Column(Modifier.padding(18.dp), content = content)
+        }
+    }
+}
+
+@Composable
+internal fun JournalNavIcon(route: String, selected: Boolean, modifier: Modifier = Modifier) {
+    val color = if (selected) Sage else MutedInk
+    Canvas(modifier.size(25.dp)) {
+        fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
+        val line = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (route) {
+            "home" -> {
+                val roof = Path().apply {
+                    moveTo(size.width * .12f, size.height * .46f)
+                    quadraticTo(size.width * .31f, size.height * .28f, size.width * .5f, size.height * .13f)
+                    quadraticTo(size.width * .69f, size.height * .29f, size.width * .89f, size.height * .46f)
+                }
+                drawPath(roof, color, style = line)
+                val walls = Path().apply {
+                    moveTo(size.width * .22f, size.height * .42f)
+                    lineTo(size.width * .22f, size.height * .87f)
+                    quadraticTo(size.width * .5f, size.height * .9f, size.width * .78f, size.height * .87f)
+                    lineTo(size.width * .78f, size.height * .42f)
+                }
+                drawPath(walls, color, style = line)
+                drawLine(color, point(.43f, .88f), point(.43f, .63f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.43f, .63f), point(.58f, .63f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.58f, .63f), point(.58f, .88f), line.width, cap = StrokeCap.Round)
+            }
+            "calendar" -> {
+                drawRoundRect(color, topLeft = point(.13f, .22f), size = androidx.compose.ui.geometry.Size(size.width * .74f, size.height * .66f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = line)
+                drawLine(color, point(.13f, .42f), point(.87f, .42f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.32f, .12f), point(.32f, .3f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.68f, .12f), point(.68f, .3f), line.width, cap = StrokeCap.Round)
+                listOf(.3f to .58f, .52f to .58f, .72f to .58f, .3f to .75f, .52f to .75f).forEach { (x, y) ->
+                    drawCircle(color, radius = 1.1.dp.toPx(), center = point(x, y))
+                }
+            }
+            else -> {
+                drawRoundRect(color, topLeft = point(.19f, .13f), size = androidx.compose.ui.geometry.Size(size.width * .65f, size.height * .75f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = line)
+                drawLine(color, point(.31f, .13f), point(.31f, .88f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.4f, .42f), point(.72f, .42f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.4f, .53f), point(.64f, .53f), line.width, cap = StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun JournalPlusIcon(modifier: Modifier = Modifier, color: Color = Sage) {
+    Canvas(modifier.size(20.dp)) {
+        drawLine(color, Offset(size.width * .13f, size.height * .51f), Offset(size.width * .87f, size.height * .49f),
+            strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(color, Offset(size.width * .49f, size.height * .13f), Offset(size.width * .52f, size.height * .87f),
+            strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun JournalArrowIcon(modifier: Modifier = Modifier, color: Color = PaperCard) {
+    Canvas(modifier.size(23.dp)) {
+        val width = 1.8.dp.toPx()
+        drawLine(color, Offset(size.width * .08f, size.height * .51f), Offset(size.width * .89f, size.height * .49f), width, cap = StrokeCap.Round)
+        drawLine(color, Offset(size.width * .64f, size.height * .24f), Offset(size.width * .89f, size.height * .49f), width, cap = StrokeCap.Round)
+        drawLine(color, Offset(size.width * .89f, size.height * .49f), Offset(size.width * .63f, size.height * .76f), width, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun JournalPrimaryButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    Surface(onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
+        color = if (enabled) Sage else PaleSage,
+        contentColor = if (enabled) PaperCard else MutedInk,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, if (enabled) Sage.copy(alpha = .55f) else SoftLine)) {
+        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+            PaperTexture(Modifier.matchParentSize(), tint = if (enabled) Sage else PaleSage, alpha = .95f)
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 30.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, content = content)
+        }
+    }
+}
+
+@Composable
+internal fun JournalSoftButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    Surface(onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
+        color = PaleSage, contentColor = Ink, shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, Sage.copy(alpha = .15f))) {
+        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+            PaperTexture(Modifier.matchParentSize(), tint = PaleSage, alpha = .93f)
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 26.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, content = content)
+        }
     }
 }

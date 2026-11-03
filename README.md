@@ -2,6 +2,8 @@
 
 An offline Android journal scaffold. **Synthetic data only. The database is not encrypted yet.** This is not ready for personal journal content or public release.
 
+Screenshots are enabled for UI feedback in this development build. Captured screenshots are stored and shared by Android outside the app's private storage, so use fictional content only.
+
 ## Build
 
 Install JDK 17 and Android SDK platform 36. The repository includes the Gradle 8.13 wrapper. Run:
