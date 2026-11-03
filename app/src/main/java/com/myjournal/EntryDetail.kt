@@ -3,11 +3,14 @@ package com.myjournal
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.myjournal.data.*
 import kotlinx.coroutines.launch
@@ -36,37 +39,47 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
         savedTranscription = page?.let { ocr.load(it.id) }
         transcription = savedTranscription?.text.orEmpty()
     }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Entry · ${entry?.journalDate.orEmpty()}", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Your pages", style = MaterialTheme.typography.headlineLarge)
+        Text(entry?.journalDate.orEmpty(), color = MutedInk)
+        Spacer(Modifier.height(14.dp))
+        PaperCardSurface(Modifier.fillMaxWidth()) {
         Text("Notebook: ${notebooks.find { it.id == entry?.notebookId }?.name ?: "None"}")
-        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-            TextButton(onClick = { scope.launch { entries.setNotebook(id, null); entry = entries.load(id) } }) { Text("None") }
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = entry?.notebookId == null,
+                onClick = { scope.launch { entries.setNotebook(id, null); entry = entries.load(id) } },
+                label = { Text("None") }, shape = CircleShape)
             notebooks.forEach { notebook ->
-                TextButton(onClick = { scope.launch { entries.setNotebook(id, notebook.id); entry = entries.load(id) } }) { Text(notebook.name) }
+                FilterChip(selected = entry?.notebookId == notebook.id,
+                    onClick = { scope.launch { entries.setNotebook(id, notebook.id); entry = entries.load(id) } },
+                    label = { Text(notebook.name) }, shape = CircleShape)
             }
         }
-        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth())
-        TextButton(enabled = entry != null, onClick = {
-            val current = entry ?: return@TextButton
+        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp))
+        JournalSoftButton(enabled = entry != null, onClick = {
+            val current = entry ?: return@JournalSoftButton
             scope.launch {
                 if (entries.saveTitle(id, title, current.revision)) { entry = entries.load(id); message = "Title saved" }
                 else message = "Title changed elsewhere. Reopen entry."
             }
         }) { Text("Save title") }
+        }
         if (entry?.deletedAt == null) {
             TextButton(enabled = entry != null, onClick = { scope.launch { entries.delete(id); entry = entries.load(id); message = "Entry deleted" } }) { Text("Delete entry") }
         } else {
             TextButton(onClick = { scope.launch { entries.restore(id); entry = entries.load(id); message = "Entry restored" } }) { Text("Undo delete") }
         }
         message?.let { Text(it) }
-        LazyColumn {
+        Text("Paper pages", style = MaterialTheme.typography.titleLarge)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                PaperCardSurface(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().clickable { viewing = index }) {
-                        PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail", Modifier.size(120.dp))
+                        PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail", Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)))
                         Text("Page ${index + 1} · tap photo to zoom", modifier = Modifier.padding(12.dp))
                     }
-                    TextButton(onClick = { selectedPage = index }) { Text("View or transcribe page ${index + 1}") }
+                    JournalSoftButton(onClick = { selectedPage = index }) { Text("View or transcribe page ${index + 1}") }
                 }
             }
         }
