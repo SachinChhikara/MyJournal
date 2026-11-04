@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
 import java.time.LocalDate
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -23,6 +25,12 @@ class JournalDatabaseTest {
         val late = repo.create(LocalDate.parse("2026-01-03"), "Fictional B")
         assertEquals(listOf(late.id, early.id), repo.range(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-03")).map { it.id })
         assertEquals(early, repo.load(early.id))
+    }
+    @Test fun chosenIllustrationIsStoredWithEntry() = runBlocking {
+        val entries = EntryRepository(db)
+        val entry = entries.create(LocalDate.parse("2026-11-04"), "Wildflowers", body = "A quiet day", coverArt = "flowers")
+        assertEquals("flowers", entries.load(entry.id)?.coverArt)
+        assertNull(entries.load(entry.id)?.coverImageRef)
     }
     @Test fun foreignKeysAndTagNotebookAssociations() = runBlocking {
         val org = OrganizationRepository(db)
@@ -47,5 +55,20 @@ class JournalDatabaseTest {
         assertTrue(entries.setNotebook(entry.id, null))
         assertTrue(org.entriesInNotebook(notebook.id).isEmpty())
         assertNotNull(entries.load(entry.id))
+    }
+    @Test fun searchFindsWritingAndExcludesDeletedEntries() = runBlocking {
+        val entries = EntryRepository(db)
+        val found = entries.create(LocalDate.parse("2026-11-04"), "Quiet morning")
+        val other = entries.create(LocalDate.parse("2026-11-03"), "Another day")
+        assertTrue(entries.saveBody(found.id, "Fictional cup of tea", found.revision))
+        assertEquals(listOf(found.id), entries.search("cup of tea").first().map { it.id })
+        assertEquals(listOf(found.id), entries.search("QUIET").first().map { it.id })
+        val page = PageImageEntity(UUID.randomUUID().toString(), other.id, 0, "image", "original", "thumb", 300, 400, "TEST")
+        db.pages().insert(page)
+        PageTextRepository(db).save(page, "Pressed flowers in a fictional journal")
+        assertEquals(listOf(other.id), entries.search("pressed flowers").first().map { it.id })
+        entries.delete(found.id)
+        assertTrue(entries.search("quiet").first().isEmpty())
+        assertEquals(listOf(other.id), entries.search("another").first().map { it.id })
     }
 }

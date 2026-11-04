@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844"><defs>
+ <filter id="shadow"><feDropShadow dx="0" dy="5" stdDeviation="9" flood-color="#79664f" flood-opacity=".13"/></filter>
+ <pattern id="grain" width="63" height="61" patternUnits="userSpaceOnUse"><circle cx="7" cy="12" r=".65" fill="#baa890" opacity=".28"/><circle cx="43" cy="32" r=".6" fill="#baa890" opacity=".18"/><circle cx="24" cy="52" r=".45" fill="#baa890" opacity=".24"/></pattern>
+ <pattern id="lines" width="100%" height="35" patternUnits="userSpaceOnUse"><path d="M0 34.5H330" stroke="#e7dbca" stroke-width="1"/></pattern>
+</defs><rect width="390" height="844" fill="#f7f1e6"/><rect width="390" height="844" fill="url(#grain)"/>
+<text x="25" y="45" font-family="Arial,sans-serif" font-size="15" fill="#766458">‹  Back</text>
+<text x="195" y="45" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" letter-spacing="3" fill="#766458">MY JOURNAL</text>
+<text x="26" y="102" font-family="Georgia,serif" font-size="31" fill="#34271f">A new entry</text><text x="27" y="128" font-family="Arial,sans-serif" font-size="13" letter-spacing="1" fill="#766458">A place to let your thoughts settle.</text><g fill="none" stroke="#718064" stroke-width="1.6" stroke-linecap="round"><path d="M319 171Q344 137 346 98"/><path d="M332 150q-20-8-24-25 15 2 24 25z" fill="#87977b" opacity=".8"/><path d="M341 126q15-12 19-29-15 4-19 29z" fill="#87977b" opacity=".8"/><path d="M345 106q-11-13-12-26 13 6 12 26z" fill="#87977b" opacity=".8"/><circle cx="346" cy="87" r="5" fill="#fff7e9" stroke="#b66c4d"/></g>
+<rect x="20" y="155" width="350" height="546" rx="27" fill="#fffbf4" stroke="#e7dbca" filter="url(#shadow)"/>
+<rect x="21" y="156" width="348" height="544" rx="26" fill="url(#grain)"/>
+<text x="44" y="189" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="2" fill="#b66c4d">TUESDAY · NOVEMBER 3</text><text x="331" y="189" font-family="Arial,sans-serif" font-size="12" fill="#766458">⌄</text>
+<path d="M42 206h306" stroke="#e7dbca"/><text x="44" y="247" font-family="Georgia,serif" font-size="28" fill="#34271f">A quiet morning</text>
+<path d="M42 265h306" stroke="#e7dbca"/><text x="44" y="296" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="2" fill="#766458">TODAY I’M THINKING ABOUT</text>
+<rect x="44" y="307" width="300" height="259" fill="url(#lines)"/><path d="M62 307v259" stroke="#f0d4c5" stroke-width="1.4"/>
+<g font-family="Segoe Print,Comic Sans MS,cursive" font-size="18" fill="#4d3c30"><text x="73" y="334">The light came in slowly this</text><text x="73" y="369">morning. I made tea and sat</text><text x="73" y="404">with the quiet for a while.</text><text x="73" y="439">Maybe that was enough.</text></g>
+<path d="M44 591h300" stroke="#e7dbca"/><circle cx="64" cy="631" r="17" fill="#e9ecdd"/><path d="M57 631h14m-7-7v14" stroke="#718064" stroke-width="2" stroke-linecap="round"/>
+<text x="91" y="628" font-family="Georgia,serif" font-size="17" fill="#34271f">Add a paper page</text><text x="91" y="650" font-family="Arial,sans-serif" font-size="11" fill="#766458">Optional photo or file</text>
+<rect x="20" y="727" width="350" height="62" rx="31" fill="#667455" filter="url(#shadow)"/><text x="195" y="765" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#fffbf4">Save entry  →</text>
+<text x="195" y="818" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" letter-spacing="2" fill="#766458">YOUR WORDS, KEPT CLOSE</text></svg>

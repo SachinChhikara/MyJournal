@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 data class NotebookEntity(@PrimaryKey val id: String, val name: String, val color: Int?, val sortOrder: Int)
 
 @Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = NotebookEntity::class, parentColumns = ["id"], childColumns = ["notebookId"], onDelete = ForeignKey.SET_NULL)], indices = [Index("journalDate"), Index("notebookId"), Index("updatedAt")])
-data class EntryEntity(@PrimaryKey val id: String, val journalDate: String, val title: String?, val createdAt: Long, val updatedAt: Long, val notebookId: String?, val kind: String, val deletedAt: Long? = null, val revision: Long = 0)
+data class EntryEntity(@PrimaryKey val id: String, val journalDate: String, val title: String?, val createdAt: Long, val updatedAt: Long, val notebookId: String?, val kind: String, val deletedAt: Long? = null, val revision: Long = 0, val body: String = "", val coverArt: String? = null, val coverImageRef: String? = null)
 
 @Entity(tableName = "page_images", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId"), Index(value = ["entryId", "position"], unique = true)])
 data class PageImageEntity(@PrimaryKey val id: String, val entryId: String, val position: Int, val imageRef: String, val originalRef: String, val thumbnailRef: String, val width: Int, val height: Int, val source: String, val imageRevision: Long = 0)
@@ -41,10 +41,14 @@ interface EntryDao {
     @Update suspend fun update(entry: EntryEntity)
     @Query("SELECT * FROM entries WHERE id = :id") suspend fun get(id: String): EntryEntity?
     @Query("SELECT * FROM entries WHERE deletedAt IS NULL ORDER BY journalDate DESC, createdAt DESC") fun observeAll(): Flow<List<EntryEntity>>
+    @Query("SELECT * FROM entries WHERE deletedAt IS NULL AND (instr(lower(coalesce(title, '')), lower(:query)) > 0 OR instr(lower(body), lower(:query)) > 0 OR EXISTS (SELECT 1 FROM page_images p JOIN ocr_pages o ON o.pageId = p.id WHERE p.entryId = entries.id AND instr(lower(o.text), lower(:query)) > 0)) ORDER BY journalDate DESC, createdAt DESC")
+    fun search(query: String): Flow<List<EntryEntity>>
     @Query("SELECT * FROM entries WHERE deletedAt IS NULL AND journalDate BETWEEN :start AND :end ORDER BY journalDate DESC, createdAt DESC") suspend fun inDateRange(start: String, end: String): List<EntryEntity>
     @Query("UPDATE entries SET deletedAt = :at, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL") suspend fun softDelete(id: String, at: Long): Int
     @Query("UPDATE entries SET deletedAt = NULL, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NOT NULL") suspend fun restore(id: String, at: Long): Int
     @Query("UPDATE entries SET title = :title, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateTitle(id: String, title: String?, at: Long, expected: Long): Int
+    @Query("UPDATE entries SET body = :body, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateBody(id: String, body: String, at: Long, expected: Long): Int
+    @Query("UPDATE entries SET title = :title, body = :body, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateContent(id: String, title: String?, body: String, at: Long, expected: Long): Int
     @Query("UPDATE entries SET notebookId = :notebookId, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL") suspend fun setNotebook(id: String, notebookId: String?, at: Long): Int
     @Transaction @Query("SELECT * FROM entries WHERE id = :id") suspend fun withTags(id: String): EntryWithTags?
 }
@@ -53,7 +57,7 @@ interface EntryDao {
 interface PageDao {
     @Insert suspend fun insert(page: PageImageEntity)
     @Query("SELECT * FROM page_images WHERE entryId = :entryId ORDER BY position") suspend fun forEntry(entryId: String): List<PageImageEntity>
-    @Query("SELECT imageRef FROM page_images UNION SELECT originalRef FROM page_images UNION SELECT thumbnailRef FROM page_images") suspend fun allRefs(): List<String>
+    @Query("SELECT imageRef FROM page_images UNION SELECT originalRef FROM page_images UNION SELECT thumbnailRef FROM page_images UNION SELECT coverImageRef FROM entries WHERE coverImageRef IS NOT NULL") suspend fun allRefs(): List<String>
 }
 
 @Dao
@@ -75,7 +79,7 @@ interface ReflectionDao {
     @Query("SELECT * FROM reflections WHERE weekStartDate = :date ORDER BY createdAt") suspend fun forWeek(date: String): List<ReflectionEntity>
 }
 
-@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class], version = 2, exportSchema = true)
+@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class], version = 4, exportSchema = true)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun pages(): PageDao

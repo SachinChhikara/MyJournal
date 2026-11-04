@@ -20,6 +20,37 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CaptureRepositoryTest {
+    @Test fun selectedCoverPhotoSurvivesRestartWithoutBecomingPage() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "cover-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
+        val entries = EntryRepository(db)
+        val testRoot = File(context.cacheDir, "cover-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, entries)
+        val source = File(context.cacheDir, "cover-source-${UUID.randomUUID()}.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(209, 185, 159))
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        bitmap.recycle()
+        try {
+            val photo = capture.stage(Uri.fromFile(source), "COVER_PICKER")
+            val entry = capture.commit(LocalDate.parse("2026-11-04"), "My cover", emptyList(), "Words", entryId = UUID.randomUUID().toString(), coverPhoto = photo)
+            assertTrue(entries.pages(entry.id).isEmpty())
+            assertEquals(photo.thumbnail, entries.load(entry.id)?.coverImageRef)
+            capture.recover()
+            assertTrue(capture.imageFile(photo.thumbnail).exists())
+            db.close()
+            val reopened = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
+            try { assertEquals(photo.thumbnail, EntryRepository(reopened).load(entry.id)?.coverImageRef) }
+            finally { reopened.close() }
+        } finally {
+            source.delete()
+            db.close()
+            context.deleteDatabase(dbName)
+            testRoot.deleteRecursively()
+        }
+    }
     @Test fun threePagesKeepChosenDateAndOrder() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "capture-${UUID.randomUUID()}.db"
@@ -39,10 +70,12 @@ class CaptureRepositoryTest {
             val second = capture.stage(Uri.fromFile(source), "TEST")
             val third = capture.stage(Uri.fromFile(source), "TEST")
             val edited = capture.transform(second, Rect(16, 20, 240, 300), 1)
+            assertTrue(capture.stagedFile(second.image).exists())
             val ordered = listOf(third, edited, first)
             val entry = capture.commit(LocalDate.parse("2024-04-07"), "Fictional pages", ordered)
             assertEquals("2024-04-07", entries.load(entry.id)?.journalDate)
             val stored = entries.pages(entry.id)
+            assertTrue(capture.recover(ordered))
             assertEquals(ordered.map { it.id }, stored.map { it.id })
             assertEquals(listOf(0, 1, 2), stored.map { it.position })
             assertEquals(280, stored[1].width)
@@ -83,8 +116,30 @@ class CaptureRepositoryTest {
         try {
             val staged = capture.stage(Uri.fromFile(source), "TEST")
             assertTrue(capture.stagedFile(staged.image).exists())
+            capture.recover(listOf(staged))
+            assertTrue(capture.stagedFile(staged.image).exists())
             capture.recover()
             assertFalse(capture.stagedFile(staged.image).exists())
+        } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
+    }
+
+    @Test fun interruptedCommitRestoresDraftPhotoFromDurableArea() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, EntryRepository(db))
+        val source = File(context.cacheDir, "fictional-interrupted.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        try {
+            val page = capture.stage(Uri.fromFile(source), "TEST")
+            val moved = File(testRoot, "journal-images/durable/${page.image}")
+            assertTrue(capture.stagedFile(page.image).renameTo(moved))
+            assertFalse(capture.recover(listOf(page)))
+            assertTrue(capture.stagedFile(page.image).exists())
+            assertFalse(moved.exists())
         } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
     }
 

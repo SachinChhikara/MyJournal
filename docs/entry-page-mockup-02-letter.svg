@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844"><defs>
+ <filter id="shadow"><feDropShadow dx="0" dy="5" stdDeviation="9" flood-color="#79664f" flood-opacity=".13"/></filter>
+ <pattern id="grain" width="63" height="61" patternUnits="userSpaceOnUse"><circle cx="7" cy="12" r=".65" fill="#baa890" opacity=".28"/><circle cx="43" cy="32" r=".6" fill="#baa890" opacity=".18"/><circle cx="24" cy="52" r=".45" fill="#baa890" opacity=".24"/></pattern>
+ <pattern id="lines" width="100%" height="35" patternUnits="userSpaceOnUse"><path d="M0 34.5H330" stroke="#e7dbca" stroke-width="1"/></pattern>
+</defs><rect width="390" height="844" fill="#f7f1e6"/><rect width="390" height="844" fill="url(#grain)"/>
+<text x="25" y="45" font-family="Arial,sans-serif" font-size="15" fill="#766458">‹  Back</text>
+<text x="195" y="45" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" letter-spacing="3" fill="#766458">MY JOURNAL</text>
+<circle cx="313" cy="163" r="49" fill="#f3e3d9" opacity=".8"/><g fill="none" stroke="#718064" stroke-width="1.6" stroke-linecap="round"><path d="M319 171Q344 137 346 98"/><path d="M332 150q-20-8-24-25 15 2 24 25z" fill="#87977b" opacity=".8"/><path d="M341 126q15-12 19-29-15 4-19 29z" fill="#87977b" opacity=".8"/><path d="M345 106q-11-13-12-26 13 6 12 26z" fill="#87977b" opacity=".8"/><circle cx="346" cy="87" r="5" fill="#fff7e9" stroke="#b66c4d"/></g>
+<text x="27" y="105" font-family="Georgia,serif" font-size="31" fill="#34271f">Dear journal,</text><text x="28" y="133" font-family="Arial,sans-serif" font-size="12" letter-spacing="1.5" fill="#766458">A MOMENT TO PAUSE</text>
+<rect x="20" y="182" width="350" height="489" rx="29" fill="#fffbf4" stroke="#e7dbca" filter="url(#shadow)"/>
+<rect x="21" y="183" width="348" height="487" rx="28" fill="url(#grain)"/>
+<text x="45" y="224" font-family="Arial,sans-serif" font-size="10" letter-spacing="2" fill="#b66c4d">NOVEMBER 3, 2026</text><path d="M45 238h300" stroke="#e7dbca"/>
+<text x="45" y="284" font-family="Segoe Print,Comic Sans MS,cursive" font-size="25" fill="#34271f">A softer kind of day</text>
+<path d="M45 299h300" stroke="#e7dbca"/>
+<g font-family="Segoe Print,Comic Sans MS,cursive" font-size="19" fill="#4d3c30"><text x="46" y="343">Today felt like a deep breath.</text><text x="46" y="382">I noticed the rain against the</text><text x="46" y="421">window, the warmth of my cup,</text><text x="46" y="460">and how good it felt to slow</text><text x="46" y="499">down for a little while.</text></g>
+<path d="M45 548h300" stroke="#e7dbca"/><text x="45" y="580" font-family="Arial,sans-serif" font-size="11" letter-spacing="1.3" fill="#766458">ATTACH A MEMORY</text>
+<rect x="45" y="598" width="141" height="42" rx="21" fill="#e9ecdd"/><text x="115" y="624" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="#55684d">＋ Add a photo</text>
+<rect x="203" y="598" width="141" height="42" rx="21" fill="#f3e3d9"/><text x="273" y="624" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="#8f604c">＋ Scan a page</text>
+<text x="28" y="716" font-family="Arial,sans-serif" font-size="12" fill="#766458">Notebook</text><rect x="112" y="689" width="155" height="42" rx="21" fill="#fffbf4" stroke="#e7dbca"/><text x="190" y="715" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="#34271f">Everyday notes  ⌄</text>
+<rect x="20" y="753" width="350" height="58" rx="29" fill="#667455" filter="url(#shadow)"/><text x="195" y="789" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#fffbf4">Keep this entry  →</text></svg>
