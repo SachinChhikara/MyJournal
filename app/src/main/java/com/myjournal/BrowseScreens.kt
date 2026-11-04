@@ -1,6 +1,7 @@
 package com.myjournal
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -22,6 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -44,41 +48,52 @@ import kotlinx.coroutines.flow.collect
 private val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 @Composable
+private fun JournalPageHeader(eyebrow: String, title: String, subtitle: String) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 140.dp)) {
+        PaintedSprig(Modifier.align(Alignment.CenterEnd).width(110.dp).height(142.dp))
+        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.78f)) {
+            Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = MutedInk, letterSpacing = 2.6.sp)
+            Spacer(Modifier.height(9.dp))
+            Text(title, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 35.sp, lineHeight = 40.sp), color = Ink)
+            Spacer(Modifier.height(8.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 1.sp), color = MutedInk)
+        }
+    }
+}
+
+@Composable
 fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: () -> Unit,
     onBrowse: () -> Unit, openEntry: (String) -> Unit) {
     val entryFlow = remember(entries) { entries.observe() }
     val allEntries by produceState<List<EntryEntity>?>(null, entryFlow) { entryFlow.collect { value = it } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(178.dp)) {
-                Canvas(Modifier.align(Alignment.CenterEnd).size(150.dp)) {
-                    drawCircle(Blush.copy(alpha = .72f), radius = size.minDimension * .43f)
-                }
-                PaintedSprig(Modifier.align(Alignment.CenterEnd).width(130.dp).height(164.dp))
-                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.78f)) {
-                    Text("MY JOURNAL", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = androidx.compose.ui.unit.TextUnit(3f, androidx.compose.ui.unit.TextUnitType.Sp))
-                    Spacer(Modifier.height(12.dp))
-                    Text("A quieter you\nlives here.", style = MaterialTheme.typography.headlineLarge)
-                    Spacer(Modifier.height(10.dp))
-                    Text("A home for your thoughts and pages.", color = MutedInk)
+            Box(Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
+                PaintedSprig(Modifier.align(Alignment.TopEnd).offset(y = (-16).dp).width(148.dp).height(210.dp))
+                Column(Modifier.align(Alignment.TopStart).fillMaxWidth(.79f)) {
+                    Text("MY JOURNAL", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 3.sp)
+                    Spacer(Modifier.height(13.dp))
+                    Text("A quieter you\nlives here.", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, lineHeight = 40.sp), color = Ink)
+                    Spacer(Modifier.height(14.dp))
+                    Text("Small moments. A calmer mind.\nA more you.", style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 1.3.sp, lineHeight = 24.sp), color = MutedInk)
                 }
             }
         }
         item {
-            JournalPrimaryButton(onClick = onCapture, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                Box(Modifier.size(34.dp).background(PaperCard, CircleShape), contentAlignment = Alignment.Center) {
+            JournalPrimaryButton(onClick = onCapture, modifier = Modifier.fillMaxWidth().height(70.dp)) {
+                Box(Modifier.size(40.dp).background(PaperCard, CircleShape), contentAlignment = Alignment.Center) {
                     JournalPlusIcon()
                 }
                 Spacer(Modifier.width(14.dp))
-                Text("New entry", style = MaterialTheme.typography.titleMedium, color = PaperCard)
+                Text("Add pages", style = MaterialTheme.typography.titleLarge, color = PaperCard)
                 Spacer(Modifier.weight(1f))
                 JournalArrowIcon()
             }
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Recent entries", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                JournalSoftButton(onClick = onBrowse) { Text("Find entries") }
+                Text("Recent pages", style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 1.5.sp), modifier = Modifier.weight(1f))
+                TextButton(onClick = onBrowse) { Text("View all  ›", color = Ink, letterSpacing = 1.sp) }
             }
         }
         if (allEntries == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -98,18 +113,21 @@ fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBr
     val resultsFlow = remember(entries, query) { if (query.isBlank()) entries.observe() else entries.search(query) }
     val results by produceState<List<EntryEntity>?>(null, resultsFlow) { resultsFlow.collect { value = it } }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(18.dp))
-        Text("Your entries", style = MaterialTheme.typography.headlineLarge)
-        Text("Find a moment you kept close.", color = MutedInk)
-        Spacer(Modifier.height(18.dp))
-        PaperCardSurface(Modifier.fillMaxWidth()) {
-            OutlinedTextField(query, { query = it }, label = { Text("Search entries") },
-                placeholder = { Text("Title, writing, or page text") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp))
-            Spacer(Modifier.height(10.dp))
-            JournalSoftButton(onClick = onDateBrowse) { Text("Browse by date") }
+        Spacer(Modifier.height(8.dp))
+        JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.")
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(query, { query = it }, leadingIcon = { Text("⌕", fontSize = 25.sp, color = MutedInk) },
+            placeholder = { Text("Search your pages", color = MutedInk) }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = PaperCard, unfocusedContainerColor = PaperCard,
+                focusedBorderColor = Sage, unfocusedBorderColor = SoftLine))
+        Spacer(Modifier.height(12.dp))
+        JournalPrimaryButton(onClick = onDateBrowse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Text("Browse by date", style = MaterialTheme.typography.titleMedium, color = PaperCard)
+            Spacer(Modifier.weight(1f))
+            JournalArrowIcon()
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(22.dp))
         when {
             results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             results!!.isEmpty() -> PaperCardSurface(Modifier.fillMaxWidth()) {
@@ -117,9 +135,9 @@ fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBr
                 Text(if (query.isBlank()) "Start with a new entry on Home." else "Try another word or browse by date.", color = MutedInk)
             }
             else -> {
-                Text("${results!!.size} ${if (results!!.size == 1) "entry" else "entries"}", color = MutedInk)
+                Text(if (query.isBlank()) "RECENT PAGES" else "SEARCH RESULTS", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp)
                 Spacer(Modifier.height(10.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                     items(results!!, key = { it.id }) { EntryCard(it, entries, capture, openEntry) }
                 }
             }
@@ -134,8 +152,8 @@ internal fun EntryCard(entry: EntryEntity, entries: EntryRepository, capture: Ca
     }
     PaperCardSurface(Modifier.fillMaxWidth().clickable { openEntry(entry.id) }) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(LocalDate.parse(entry.journalDate).format(dateFormat).uppercase(), style = MaterialTheme.typography.labelSmall, color = MutedInk)
+            Column(Modifier.weight(1f).heightIn(min = 112.dp), verticalArrangement = Arrangement.Center) {
+                Text(LocalDate.parse(entry.journalDate).format(dateFormat).uppercase(), style = MaterialTheme.typography.labelSmall, color = MutedInk, letterSpacing = 1.8.sp)
                 Spacer(Modifier.height(9.dp))
                 Text(entry.title?.takeIf { it.isNotBlank() } ?: "Untitled entry", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 entry.body.takeIf { it.isNotBlank() }?.let {
@@ -143,16 +161,13 @@ internal fun EntryCard(entry: EntryEntity, entries: EntryRepository, capture: Ca
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MutedInk,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(12.dp))
-                Text("Open entry  →", style = MaterialTheme.typography.labelMedium, color = Sage)
             }
             if (firstPage != null) {
                 PreviewImage(capture.imageFile(firstPage!!.thumbnailRef), "First page thumbnail",
-                    Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)), maxEdge = 256, contentScale = ContentScale.Crop)
+                    Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), maxEdge = 256, contentScale = ContentScale.Crop)
             } else {
-                Box(Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                    BotanicalSprig(Modifier.size(72.dp), Sage.copy(alpha = .45f))
-                }
+                Image(painter = painterResource(if (entry.id.hashCode() and 1 == 0) R.drawable.entry_landscape else R.drawable.entry_morning_mug),
+                    contentDescription = null, modifier = Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
             }
         }
     }
@@ -168,12 +183,11 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
     val selectedDate = month.atDay(selectedDay)
     val selectedEntries = remember(monthEntries, selectedDate) { monthEntries.filter { it.journalDate == selectedDate.toString() } }
     val markedDays = remember(monthEntries) { monthEntries.map { LocalDate.parse(it.journalDate).dayOfMonth }.toSet() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(18.dp))
-        Text("Calendar", style = MaterialTheme.typography.headlineLarge)
-        Text("Find the days you kept close.", color = MutedInk)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(8.dp))
+        JournalPageHeader("DAYS TO REMEMBER", "Calendar", "Every day holds a story.")
         if (allEntries == null) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(20.dp))
         PaperCardSurface(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 JournalSoftButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous month" }) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
@@ -200,11 +214,11 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
                                     contentDescription = "${month.atDay(day).format(dateFormat)}, ${monthEntries.count { it.journalDate == month.atDay(day).toString() }} entries"
                                     selected = active
                                 },
-                                    shape = RoundedCornerShape(19.dp), color = if (active) Terracotta else Paper,
-                                    contentColor = if (active) PaperCard else Ink) {
+                                    shape = RoundedCornerShape(19.dp), color = if (active) Blush else Color.Transparent,
+                                    contentColor = Ink) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                         Text("$day", style = MaterialTheme.typography.bodyMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                                        if (day in markedDays) Canvas(Modifier.size(4.dp)) { drawCircle(if (active) PaperCard else Terracotta) }
+                                        if (day in markedDays) Canvas(Modifier.size(4.dp)) { drawCircle(Sage) }
                                     }
                                 }
                             }

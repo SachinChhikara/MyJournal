@@ -114,7 +114,7 @@ internal fun BotanicalSprig(modifier: Modifier = Modifier, color: Color = Sage) 
 
 @Composable
 internal fun PaintedSprig(modifier: Modifier = Modifier) {
-    Image(painter = painterResource(R.drawable.botanical_sprig), contentDescription = null,
+    Image(painter = painterResource(R.drawable.botanical_reference), contentDescription = null,
         modifier = modifier, contentScale = ContentScale.Fit)
 }
 

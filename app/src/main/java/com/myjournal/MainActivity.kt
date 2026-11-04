@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavType
@@ -31,6 +33,8 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.isNavigationBarContrastEnforced = false
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         val entries = EntryRepository(db)
@@ -67,8 +71,10 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
     JournalTheme {
+        Box(Modifier.fillMaxSize()) {
+        PaperTexture(Modifier.matchParentSize())
         Scaffold(
-            containerColor = Paper,
+            containerColor = Color.Transparent,
             topBar = {
                 Surface(color = Paper) {
                     Box {
@@ -92,17 +98,24 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
             },
             bottomBar = {
                 if (currentRoute != "capture" && !currentRoute.startsWith("entry/")) {
-                    Surface(shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), shadowElevation = 3.dp, color = PaperCard) {
+                    Surface(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(32.dp), shadowElevation = 8.dp, color = PaperCard) {
                     Box {
                     PaperTexture(Modifier.matchParentSize())
-                    NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 74.dp).padding(horizontal = 8.dp, vertical = 8.dp)) {
                         listOf("home" to "Home", "entries" to "Entries", "calendar" to "Calendar").forEach { (route, label) ->
-                            NavigationBarItem(
-                                selected = currentRoute == route,
-                                onClick = { nav.navigate(route) { launchSingleTop = true; popUpTo("home") } },
-                                icon = { JournalNavIcon(route, currentRoute == route) },
-                                label = { Text(label) }
-                            )
+                            val active = currentRoute == route
+                            Column(Modifier.weight(1f).clickable { nav.navigate(route) { launchSingleTop = true; popUpTo("home") } },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                JournalNavIcon(route, active)
+                                Spacer(Modifier.height(4.dp))
+                                Text(label, style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) Sage else MutedInk)
+                                Spacer(Modifier.height(3.dp))
+                                Surface(shape = RoundedCornerShape(3.dp), color = if (active) Sage else Color.Transparent,
+                                    modifier = Modifier.width(20.dp).height(3.dp)) {}
+                            }
                         }
                     }
                     }
@@ -129,6 +142,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 }
             }
             }
+        }
         }
     }
 }
