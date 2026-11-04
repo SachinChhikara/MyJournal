@@ -34,7 +34,9 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = true
         }
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        window.isNavigationBarContrastEnforced = false
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         val entries = EntryRepository(db)
