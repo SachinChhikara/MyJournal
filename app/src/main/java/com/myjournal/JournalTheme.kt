@@ -143,6 +143,17 @@ internal fun JournalNavIcon(route: String, selected: Boolean, modifier: Modifier
         fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
         val line = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (route) {
+            "gratitude" -> {
+                val heart = Path().apply {
+                    moveTo(size.width * .5f, size.height * .86f)
+                    cubicTo(size.width * .35f, size.height * .73f, size.width * .13f, size.height * .55f, size.width * .13f, size.height * .35f)
+                    cubicTo(size.width * .13f, size.height * .12f, size.width * .39f, size.height * .08f, size.width * .5f, size.height * .29f)
+                    cubicTo(size.width * .61f, size.height * .08f, size.width * .87f, size.height * .12f, size.width * .87f, size.height * .35f)
+                    cubicTo(size.width * .87f, size.height * .55f, size.width * .65f, size.height * .73f, size.width * .5f, size.height * .86f)
+                    close()
+                }
+                drawPath(heart, color, style = line)
+            }
             "home" -> {
                 val roof = Path().apply {
                     moveTo(size.width * .12f, size.height * .46f)

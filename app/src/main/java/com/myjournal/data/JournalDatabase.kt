@@ -33,6 +33,17 @@ data class ReflectionEntity(@PrimaryKey val id: String, val type: String, val so
 @Entity(tableName = "attachments", foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE)], indices = [Index("entryId")])
 data class AttachmentEntity(@PrimaryKey val id: String, val entryId: String, val mimeType: String, val encryptedRef: String, val size: Long)
 
+@Entity(tableName = "gratitude_notes", indices = [Index("noteDate")])
+data class GratitudeNoteEntity(@PrimaryKey val id: String, val noteDate: String, val text: String, val createdAt: Long, val updatedAt: Long)
+
+@Dao
+interface GratitudeDao {
+    @Query("SELECT * FROM gratitude_notes ORDER BY noteDate DESC, createdAt DESC") fun observeAll(): Flow<List<GratitudeNoteEntity>>
+    @Insert suspend fun insert(note: GratitudeNoteEntity)
+    @Query("UPDATE gratitude_notes SET noteDate = :date, text = :text, updatedAt = :updatedAt WHERE id = :id") suspend fun update(id: String, date: String, text: String, updatedAt: Long): Int
+    @Query("DELETE FROM gratitude_notes WHERE id = :id") suspend fun delete(id: String): Int
+}
+
 data class EntryWithTags(@Embedded val entry: EntryEntity, @Relation(parentColumn = "id", entityColumn = "id", associateBy = Junction(EntryTagEntity::class, parentColumn = "entryId", entityColumn = "tagId")) val tags: List<TagEntity>)
 
 @Dao
@@ -79,11 +90,12 @@ interface ReflectionDao {
     @Query("SELECT * FROM reflections WHERE weekStartDate = :date ORDER BY createdAt") suspend fun forWeek(date: String): List<ReflectionEntity>
 }
 
-@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class], version = 4, exportSchema = true)
+@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class, GratitudeNoteEntity::class], version = 5, exportSchema = true)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun pages(): PageDao
     abstract fun ocr(): OcrDao
     abstract fun organization(): OrganizationDao
     abstract fun reflections(): ReflectionDao
+    abstract fun gratitude(): GratitudeDao
 }

@@ -19,6 +19,21 @@ class JournalDatabaseTest {
     private lateinit var db: JournalDatabase
     @Before fun setup() { db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), JournalDatabase::class.java).build() }
     @After fun close() = db.close()
+    @Test fun gratitudeNotesCanBeBackdatedEditedAndDeletedWithoutChangingEntries() = runBlocking {
+        val journal = EntryRepository(db)
+        val entry = journal.create(LocalDate.parse("2026-11-04"), "Fictional journal")
+        val gratitude = GratitudeRepository(db) { 100L }
+        gratitude.create(LocalDate.parse("2026-11-04"), "  A warm cup of tea  ")
+        gratitude.create(LocalDate.parse("2026-11-02"), "A quiet walk")
+        val notes = gratitude.observe().first()
+        assertEquals(listOf("2026-11-04", "2026-11-02"), notes.map { it.noteDate })
+        assertEquals("A warm cup of tea", notes.first().text)
+        assertTrue(gratitude.update(notes.first().id, LocalDate.parse("2026-11-01"), "Fresh note"))
+        assertEquals("Fresh note", gratitude.observe().first().last().text)
+        assertTrue(gratitude.delete(notes.first().id))
+        assertEquals(1, gratitude.observe().first().size)
+        assertEquals(entry, journal.load(entry.id))
+    }
     @Test fun dateRangeOrderedAndPersistentRepositoryRead() = runBlocking {
         val repo = EntryRepository(db) { 100L }
         val early = repo.create(LocalDate.parse("2026-01-01"), "Fictional A")
