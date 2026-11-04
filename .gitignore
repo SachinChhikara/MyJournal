@@ -20,6 +20,13 @@ local.properties
 .DS_Store
 Thumbs.db
 
+# OCR benchmark fixtures may contain private handwriting
+benchmark/data/
+benchmark/Samples/
+benchmark/correct_transcription/
+benchmark/.venv*/
+__pycache__/
+
 # Signing keys must stay outside the repository
 *.jks
 *.keystore

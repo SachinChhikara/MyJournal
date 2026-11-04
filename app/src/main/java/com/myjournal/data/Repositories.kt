@@ -7,24 +7,32 @@ import kotlinx.coroutines.flow.Flow
 
 class EntryRepository(private val db: JournalDatabase, private val clock: () -> Long = System::currentTimeMillis) {
     fun observe(): Flow<List<EntryEntity>> = db.entries().observeAll()
-    suspend fun create(date: LocalDate, title: String?, notebookId: String? = null): EntryEntity {
+    fun search(query: String): Flow<List<EntryEntity>> = db.entries().search(query.trim())
+    suspend fun create(date: LocalDate, title: String?, notebookId: String? = null, body: String = "",
+        id: String = UUID.randomUUID().toString()): EntryEntity {
         val now = clock()
-        val entry = EntryEntity(UUID.randomUUID().toString(), date.toString(), title, now, now, notebookId, "JOURNAL")
+        val entry = EntryEntity(id, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() },
+            now, now, notebookId, "JOURNAL", body = body)
         db.entries().insert(entry)
         return entry
     }
     suspend fun load(id: String) = db.entries().get(id)
     suspend fun range(start: LocalDate, end: LocalDate) = db.entries().inDateRange(start.toString(), end.toString())
     suspend fun saveTitle(id: String, title: String?, expectedRevision: Long): Boolean = db.entries().updateTitle(id, title, clock(), expectedRevision) == 1
+    suspend fun saveBody(id: String, body: String, expectedRevision: Long): Boolean = db.entries().updateBody(id, body, clock(), expectedRevision) == 1
+    suspend fun saveContent(id: String, title: String?, body: String, expectedRevision: Long): Boolean =
+        db.entries().updateContent(id, title?.trim()?.takeIf { it.isNotEmpty() }, body, clock(), expectedRevision) == 1
     suspend fun setNotebook(id: String, notebookId: String?): Boolean = db.entries().setNotebook(id, notebookId, clock()) == 1
     suspend fun delete(id: String): Boolean = db.entries().softDelete(id, clock()) == 1
     suspend fun restore(id: String): Boolean = db.entries().restore(id, clock()) == 1
     suspend fun pages(entryId: String) = db.pages().forEntry(entryId)
     suspend fun referencedImageFiles(): Set<String> = db.pages().allRefs().toSet()
-    suspend fun createWithPages(date: LocalDate, title: String?, pages: List<PageImageEntity>): EntryEntity = db.withTransaction {
+    suspend fun createWithPages(date: LocalDate, title: String?, pages: List<PageImageEntity>,
+        body: String = "", notebookId: String? = null): EntryEntity = db.withTransaction {
         require(pages.isNotEmpty())
         val now = clock()
-        val entry = EntryEntity(pages.first().entryId, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() }, now, now, null, "JOURNAL")
+        val entry = EntryEntity(pages.first().entryId, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() },
+            now, now, notebookId, "JOURNAL", body = body)
         db.entries().insert(entry)
         pages.forEachIndexed { index, page -> db.pages().insert(page.copy(position = index)) }
         entry

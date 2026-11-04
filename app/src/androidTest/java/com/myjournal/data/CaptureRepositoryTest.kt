@@ -39,10 +39,12 @@ class CaptureRepositoryTest {
             val second = capture.stage(Uri.fromFile(source), "TEST")
             val third = capture.stage(Uri.fromFile(source), "TEST")
             val edited = capture.transform(second, Rect(16, 20, 240, 300), 1)
+            assertTrue(capture.stagedFile(second.image).exists())
             val ordered = listOf(third, edited, first)
             val entry = capture.commit(LocalDate.parse("2024-04-07"), "Fictional pages", ordered)
             assertEquals("2024-04-07", entries.load(entry.id)?.journalDate)
             val stored = entries.pages(entry.id)
+            assertTrue(capture.recover(ordered))
             assertEquals(ordered.map { it.id }, stored.map { it.id })
             assertEquals(listOf(0, 1, 2), stored.map { it.position })
             assertEquals(280, stored[1].width)
@@ -83,8 +85,30 @@ class CaptureRepositoryTest {
         try {
             val staged = capture.stage(Uri.fromFile(source), "TEST")
             assertTrue(capture.stagedFile(staged.image).exists())
+            capture.recover(listOf(staged))
+            assertTrue(capture.stagedFile(staged.image).exists())
             capture.recover()
             assertFalse(capture.stagedFile(staged.image).exists())
+        } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
+    }
+
+    @Test fun interruptedCommitRestoresDraftPhotoFromDurableArea() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val testRoot = File(context.cacheDir, "capture-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, EntryRepository(db))
+        val source = File(context.cacheDir, "fictional-interrupted.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        try {
+            val page = capture.stage(Uri.fromFile(source), "TEST")
+            val moved = File(testRoot, "journal-images/durable/${page.image}")
+            assertTrue(capture.stagedFile(page.image).renameTo(moved))
+            assertFalse(capture.recover(listOf(page)))
+            assertTrue(capture.stagedFile(page.image).exists())
+            assertFalse(moved.exists())
         } finally { source.delete(); db.close(); testRoot.deleteRecursively() }
     }
 

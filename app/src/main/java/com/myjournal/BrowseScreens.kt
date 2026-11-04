@@ -17,10 +17,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,13 +39,15 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 private val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 @Composable
-fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: () -> Unit, openEntry: (String) -> Unit) {
+fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: () -> Unit,
+    onBrowse: () -> Unit, openEntry: (String) -> Unit) {
     val entryFlow = remember(entries) { entries.observe() }
-    val allEntries by entryFlow.collectAsState(initial = emptyList())
+    val allEntries by produceState<List<EntryEntity>?>(null, entryFlow) { entryFlow.collect { value = it } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(178.dp)) {
@@ -54,7 +60,7 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     Spacer(Modifier.height(12.dp))
                     Text("A quieter you\nlives here.", style = MaterialTheme.typography.headlineLarge)
                     Spacer(Modifier.height(10.dp))
-                    Text("A home for your handwritten pages.", color = MutedInk)
+                    Text("A home for your thoughts and pages.", color = MutedInk)
                 }
             }
         }
@@ -64,19 +70,60 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     JournalPlusIcon()
                 }
                 Spacer(Modifier.width(14.dp))
-                Text("Add pages", style = MaterialTheme.typography.titleMedium, color = PaperCard)
+                Text("New entry", style = MaterialTheme.typography.titleMedium, color = PaperCard)
                 Spacer(Modifier.weight(1f))
                 JournalArrowIcon()
             }
         }
-        item { Text("Recent pages", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }
-        if (allEntries.isEmpty()) item {
-            PaperCardSurface(Modifier.fillMaxWidth()) {
-                Text("Your first page begins here", style = MaterialTheme.typography.titleMedium)
-                Text("Photograph or import a paper page to start your journal.", color = MutedInk)
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent entries", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                JournalSoftButton(onClick = onBrowse) { Text("Find entries") }
             }
         }
-        items(allEntries, key = { it.id }) { entry -> EntryCard(entry, entries, capture, openEntry) }
+        if (allEntries == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (allEntries?.isEmpty() == true) item {
+            PaperCardSurface(Modifier.fillMaxWidth()) {
+                Text("Your first entry begins here", style = MaterialTheme.typography.titleMedium)
+                Text("Write an entry or add a paper page to start your journal.", color = MutedInk)
+            }
+        }
+        items(allEntries.orEmpty().take(5), key = { it.id }) { entry -> EntryCard(entry, entries, capture, openEntry) }
+    }
+}
+
+@Composable
+fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBrowse: () -> Unit, openEntry: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val resultsFlow = remember(entries, query) { if (query.isBlank()) entries.observe() else entries.search(query) }
+    val results by produceState<List<EntryEntity>?>(null, resultsFlow) { resultsFlow.collect { value = it } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(18.dp))
+        Text("Your entries", style = MaterialTheme.typography.headlineLarge)
+        Text("Find a moment you kept close.", color = MutedInk)
+        Spacer(Modifier.height(18.dp))
+        PaperCardSurface(Modifier.fillMaxWidth()) {
+            OutlinedTextField(query, { query = it }, label = { Text("Search entries") },
+                placeholder = { Text("Title, writing, or page text") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp))
+            Spacer(Modifier.height(10.dp))
+            JournalSoftButton(onClick = onDateBrowse) { Text("Browse by date") }
+        }
+        Spacer(Modifier.height(18.dp))
+        when {
+            results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            results!!.isEmpty() -> PaperCardSurface(Modifier.fillMaxWidth()) {
+                Text(if (query.isBlank()) "No entries yet" else "No matching entries", style = MaterialTheme.typography.titleMedium)
+                Text(if (query.isBlank()) "Start with a new entry on Home." else "Try another word or browse by date.", color = MutedInk)
+            }
+            else -> {
+                Text("${results!!.size} ${if (results!!.size == 1) "entry" else "entries"}", color = MutedInk)
+                Spacer(Modifier.height(10.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(results!!, key = { it.id }) { EntryCard(it, entries, capture, openEntry) }
+                }
+            }
+        }
     }
 }
 
@@ -91,8 +138,13 @@ internal fun EntryCard(entry: EntryEntity, entries: EntryRepository, capture: Ca
                 Text(LocalDate.parse(entry.journalDate).format(dateFormat).uppercase(), style = MaterialTheme.typography.labelSmall, color = MutedInk)
                 Spacer(Modifier.height(9.dp))
                 Text(entry.title?.takeIf { it.isNotBlank() } ?: "Untitled entry", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                entry.body.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MutedInk,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 Spacer(Modifier.height(12.dp))
-                Text("Open pages  →", style = MaterialTheme.typography.labelMedium, color = Sage)
+                Text("Open entry  →", style = MaterialTheme.typography.labelMedium, color = Sage)
             }
             if (firstPage != null) {
                 PreviewImage(capture.imageFile(firstPage!!.thumbnailRef), "First page thumbnail",
@@ -111,8 +163,8 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDay by remember(month) { mutableIntStateOf(if (month == YearMonth.now()) LocalDate.now().dayOfMonth else 1) }
     val entryFlow = remember(entries) { entries.observe() }
-    val allEntries by entryFlow.collectAsState(initial = emptyList())
-    val monthEntries = remember(allEntries, month) { allEntries.filter { it.journalDate.startsWith(month.toString()) } }
+    val allEntries by produceState<List<EntryEntity>?>(null, entryFlow) { entryFlow.collect { value = it } }
+    val monthEntries = remember(allEntries, month) { allEntries.orEmpty().filter { it.journalDate.startsWith(month.toString()) } }
     val selectedDate = month.atDay(selectedDay)
     val selectedEntries = remember(monthEntries, selectedDate) { monthEntries.filter { it.journalDate == selectedDate.toString() } }
     val markedDays = remember(monthEntries) { monthEntries.map { LocalDate.parse(it.journalDate).dayOfMonth }.toSet() }
@@ -120,13 +172,14 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
         Spacer(Modifier.height(18.dp))
         Text("Calendar", style = MaterialTheme.typography.headlineLarge)
         Text("Find the days you kept close.", color = MutedInk)
+        if (allEntries == null) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(22.dp))
         PaperCardSurface(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                JournalSoftButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(48.dp)) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
+                JournalSoftButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous month" }) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
                 Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                JournalSoftButton(onClick = { month = month.plusMonths(1) }, modifier = Modifier.size(48.dp)) { Text("›", style = MaterialTheme.typography.headlineSmall) }
+                JournalSoftButton(onClick = { month = month.plusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Next month" }) { Text("›", style = MaterialTheme.typography.headlineSmall) }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -143,7 +196,10 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
                         Box(Modifier.weight(1f).height(52.dp).padding(2.dp), contentAlignment = Alignment.Center) {
                             if (day > 0) {
                                 val active = day == selectedDay
-                                Surface(onClick = { selectedDay = day }, modifier = Modifier.fillMaxSize(),
+                                Surface(onClick = { selectedDay = day }, modifier = Modifier.fillMaxSize().semantics {
+                                    contentDescription = "${month.atDay(day).format(dateFormat)}, ${monthEntries.count { it.journalDate == month.atDay(day).toString() }} entries"
+                                    selected = active
+                                },
                                     shape = RoundedCornerShape(19.dp), color = if (active) Terracotta else Paper,
                                     contentColor = if (active) PaperCard else Ink) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -163,7 +219,7 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
             Text("${selectedEntries.size} ${if (selectedEntries.size == 1) "entry" else "entries"}", color = MutedInk)
         }
         Spacer(Modifier.height(10.dp))
-        if (selectedEntries.isEmpty()) Text("No pages for this day.", color = MutedInk)
+        if (selectedEntries.isEmpty() && allEntries != null) Text("No entries for this day.", color = MutedInk)
         selectedEntries.forEach { EntryCard(it, entries, capture, openEntry); Spacer(Modifier.height(10.dp)) }
     }
 }

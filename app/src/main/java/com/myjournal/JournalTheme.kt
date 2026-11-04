@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
@@ -168,6 +171,20 @@ internal fun JournalNavIcon(route: String, selected: Boolean, modifier: Modifier
                     drawCircle(color, radius = 1.1.dp.toPx(), center = point(x, y))
                 }
             }
+            "entries" -> {
+                val page = Path().apply {
+                    moveTo(size.width * .2f, size.height * .12f)
+                    lineTo(size.width * .66f, size.height * .12f)
+                    lineTo(size.width * .82f, size.height * .28f)
+                    lineTo(size.width * .82f, size.height * .88f)
+                    lineTo(size.width * .2f, size.height * .88f)
+                    close()
+                }
+                drawPath(page, color, style = line)
+                drawLine(color, point(.32f, .46f), point(.7f, .46f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.32f, .59f), point(.7f, .59f), line.width, cap = StrokeCap.Round)
+                drawLine(color, point(.32f, .72f), point(.61f, .72f), line.width, cap = StrokeCap.Round)
+            }
             else -> {
                 drawRoundRect(color, topLeft = point(.19f, .13f), size = androidx.compose.ui.geometry.Size(size.width * .65f, size.height * .75f),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = line)
@@ -211,7 +228,7 @@ internal fun JournalPrimaryButton(
         border = BorderStroke(1.dp, if (enabled) Sage.copy(alpha = .55f) else SoftLine)) {
         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
             PaperTexture(Modifier.matchParentSize(), tint = if (enabled) Sage else PaleSage, alpha = .95f)
-            Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 30.dp),
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 32.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, content = content)
         }
     }
@@ -227,8 +244,17 @@ internal fun JournalSoftButton(
         border = BorderStroke(1.dp, Sage.copy(alpha = .15f))) {
         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
             PaperTexture(Modifier.matchParentSize(), tint = PaleSage, alpha = .93f)
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 26.dp),
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 32.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, content = content)
         }
+    }
+}
+
+@Composable
+internal fun JournalNotice(message: String, modifier: Modifier = Modifier) {
+    Surface(modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = Blush, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, SoftLine)) {
+        Text(message, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            color = Ink, style = MaterialTheme.typography.bodyMedium)
     }
 }

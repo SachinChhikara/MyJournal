@@ -32,17 +32,37 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = true
         }
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
-            .addMigrations(MIGRATION_1_2).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         val entries = EntryRepository(db)
         val organization = OrganizationRepository(db)
         val capture = CaptureRepository(applicationContext, entries)
-        val ocr = OcrRepository(db, capture)
-        lifecycleScope.launch { capture.recover(); setContent { JournalApp(entries, organization, capture, ocr) } }
+        val drafts = DraftRepository(applicationContext)
+        val pageText = PageTextRepository(db)
+        lifecycleScope.launch {
+            try {
+                val unfinished = drafts.loadNew()
+                val photosCommitted = capture.recover(unfinished?.pages.orEmpty())
+                if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
+                setContent { JournalApp(entries, organization, capture, drafts, pageText) }
+            } catch (error: Exception) {
+                setContent {
+                    JournalTheme {
+                        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                            PaperCardSurface(Modifier.fillMaxWidth()) {
+                                Text("Could not open your journal", style = MaterialTheme.typography.titleLarge)
+                                Text("Please restart the app and try again.", color = MutedInk)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository, ocr: OcrRepository) {
+fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
+    drafts: DraftRepository, pageText: PageTextRepository) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
@@ -55,7 +75,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                     PaperTexture(Modifier.matchParentSize())
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute in listOf("entry", "more", "rainy-box", "gratitude", "settings")) {
+                        if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks") {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
                         Surface(color = Blush, shape = CircleShape) {
@@ -63,8 +83,8 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                         Spacer(Modifier.weight(1f))
-                        if (currentRoute in listOf("home", "calendar", "notebooks")) {
-                            TextButton(onClick = { nav.navigate("more") }) { Text("More", color = MutedInk) }
+                        if (currentRoute in listOf("home", "entries", "calendar")) {
+                            TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk) }
                         }
                     }
                     }
@@ -76,11 +96,11 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                     Box {
                     PaperTexture(Modifier.matchParentSize())
                     NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-                        listOf("home" to "Home", "calendar" to "Calendar", "notebooks" to "Notebooks").forEach { (route, label) ->
+                        listOf("home" to "Home", "entries" to "Entries", "calendar" to "Calendar").forEach { (route, label) ->
                             NavigationBarItem(
-                                selected = currentRoute == route || (route == "notebooks" && currentRoute.startsWith("notebook/")),
+                                selected = currentRoute == route,
                                 onClick = { nav.navigate(route) { launchSingleTop = true; popUpTo("home") } },
-                                icon = { JournalNavIcon(route, currentRoute == route || (route == "notebooks" && currentRoute.startsWith("notebook/"))) },
+                                icon = { JournalNavIcon(route, currentRoute == route) },
                                 label = { Text(label) }
                             )
                         }
@@ -94,36 +114,21 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
             PaperTexture(Modifier.fillMaxSize())
             NavHost(navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
                 composable("home") {
-                    HomeScreen(entries, capture, onCapture = { nav.navigate("capture") }, openEntry = { nav.navigate("entry/$it") })
+                    HomeScreen(entries, capture, onCapture = { nav.navigate("capture") }, onBrowse = { nav.navigate("entries") }, openEntry = { nav.navigate("entry/$it") })
                 }
-                composable("capture") { CaptureScreen(capture) { id -> nav.navigate("entry/$id") { popUpTo("home") } } }
-                composable("entry") { Placeholder("Entry", "Choose an entry on Home or capture paper pages.") }
+                composable("capture") { CaptureScreen(capture, entries, organization, drafts) { id -> nav.navigate("entry/$id") { popUpTo("home") } } }
+                composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
-                    EntryDetail(id, entries, organization, capture, ocr)
+                    EntryDetail(id, entries, organization, capture, drafts, pageText)
                 }
                 composable("calendar") { CalendarScreen(entries, capture) { nav.navigate("entry/$it") } }
                 composable("notebooks") { NotebooksScreen(organization) { nav.navigate("notebook/$it") } }
                 composable("notebook/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     NotebookScreen(backStack.arguments?.getString("id").orEmpty(), organization, entries, capture) { nav.navigate("entry/$it") }
                 }
-                composable("more") {
-                    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("More to explore", style = MaterialTheme.typography.headlineMedium)
-                        listOf("entry" to "Entries", "rainy-box" to "Rainy Box", "gratitude" to "Gratitude", "settings" to "Settings").forEach { (route, label) ->
-                            PaperCardSurface(Modifier.fillMaxWidth()) { TextButton(onClick = { nav.navigate(route) }) { Text(label) } }
-                        }
-                    }
-                }
-                composable("rainy-box") { Placeholder("Rainy Box", "Reflections arrive in milestone 4.") }
-                composable("gratitude") { Placeholder("Gratitude", "Weekly gratitude arrives in milestone 4.") }
-                composable("settings") { Placeholder("Settings", "Preferences are stored for later user controls.") }
             }
             }
         }
     }
-}
-
-@Composable private fun Placeholder(title: String, detail: String) {
-    Column(Modifier.padding(16.dp)) { Text(title, style = MaterialTheme.typography.headlineMedium); Text(detail) }
 }

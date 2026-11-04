@@ -2,133 +2,251 @@ package com.myjournal
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.myjournal.data.*
+import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
-fun EntryDetail(id: String, entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository, ocr: OcrRepository) {
+fun EntryDetail(id: String, entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
+    drafts: DraftRepository, pageText: PageTextRepository) {
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var entry by remember(id) { mutableStateOf<EntryEntity?>(null) }
     var pages by remember(id) { mutableStateOf<List<PageImageEntity>>(emptyList()) }
     var title by remember(id) { mutableStateOf("") }
+    var body by remember(id) { mutableStateOf("") }
     var viewing by remember(id) { mutableIntStateOf(-1) }
     var message by remember(id) { mutableStateOf<String?>(null) }
-    var selectedPage by remember(id) { mutableIntStateOf(-1) }
-    var transcription by remember(id) { mutableStateOf("") }
-    var savedTranscription by remember(id) { mutableStateOf<OcrPageEntity?>(null) }
-    var ocrBusy by remember(id) { mutableStateOf(false) }
-    var replaceDraft by remember(id) { mutableStateOf(false) }
+    var saving by remember(id) { mutableStateOf(false) }
+    var loaded by remember(id) { mutableStateOf(false) }
+    var loadError by remember(id) { mutableStateOf<String?>(null) }
+    var draftStatus by remember(id) { mutableStateOf("") }
+    var pageForText by remember(id) { mutableStateOf<PageImageEntity?>(null) }
+    var manualText by remember(id) { mutableStateOf("") }
+    var confirmedPageText by remember(id) { mutableStateOf("") }
+    var pageTextStatus by remember(id) { mutableStateOf("") }
+    var pageTextBusy by remember(id) { mutableStateOf(false) }
+    val editSnapshot = remember(id) { AtomicReference("" to "") }
+    val savedSnapshot = remember(id) { AtomicReference("" to "") }
+    val pageTextSnapshot = remember(id) { AtomicReference<Triple<String, String, String>?>(null) }
     val notebooks by organization.notebooks().collectAsState(initial = emptyList())
     LaunchedEffect(id) {
-        entry = entries.load(id)
-        title = entry?.title.orEmpty()
-        pages = entries.pages(id)
+        try {
+            entry = entries.load(id)
+            val recovered = withContext(Dispatchers.IO) { drafts.loadEdit(id) }
+            title = recovered?.first ?: entry?.title.orEmpty()
+            body = recovered?.second ?: entry?.body.orEmpty()
+            editSnapshot.set(title to body)
+            savedSnapshot.set(entry?.title.orEmpty() to entry?.body.orEmpty())
+            if (recovered != null) { message = "Writing draft restored"; draftStatus = "Draft restored" }
+            pages = entries.pages(id)
+        } catch (error: Exception) {
+            loadError = error.message ?: "Could not load entry"
+        } finally { loaded = true }
     }
-    LaunchedEffect(id, selectedPage) {
-        val page = pages.getOrNull(selectedPage)
-        savedTranscription = page?.let { ocr.load(it.id) }
-        transcription = savedTranscription?.text.orEmpty()
+    LaunchedEffect(title, body, loaded, entry?.revision) {
+        val current = entry
+        if (loaded && current != null && current.deletedAt == null &&
+            (title != current.title.orEmpty() || body != current.body)) {
+            draftStatus = "Saving draft…"
+            delay(450)
+            try {
+                withContext(Dispatchers.IO) { drafts.saveEdit(id, title, body) }
+                draftStatus = "Draft saved"
+            } catch (error: Exception) { draftStatus = "Draft could not be saved" }
+        }
     }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Your pages", style = MaterialTheme.typography.headlineLarge)
-        Text(entry?.journalDate.orEmpty(), color = MutedInk)
-        Spacer(Modifier.height(14.dp))
-        PaperCardSurface(Modifier.fillMaxWidth()) {
-        Text("Notebook: ${notebooks.find { it.id == entry?.notebookId }?.name ?: "None"}")
-        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = entry?.notebookId == null,
-                onClick = { scope.launch { entries.setNotebook(id, null); entry = entries.load(id) } },
-                label = { Text("None") }, shape = CircleShape)
-            notebooks.forEach { notebook ->
-                FilterChip(selected = entry?.notebookId == notebook.id,
-                    onClick = { scope.launch { entries.setNotebook(id, notebook.id); entry = entries.load(id) } },
-                    label = { Text(notebook.name) }, shape = CircleShape)
+    DisposableEffect(id, drafts, lifecycleOwner) {
+        val flush = {
+            val edit = editSnapshot.get()
+            if (edit != savedSnapshot.get()) {
+                runCatching { drafts.saveEdit(id, edit.first, edit.second) }
+            }
+            pageTextSnapshot.get()?.let { (pageId, text, confirmed) ->
+                if (text != confirmed) runCatching { drafts.saveEdit(pageId, "", text) }
             }
         }
-        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp))
-        JournalSoftButton(enabled = entry != null, onClick = {
-            val current = entry ?: return@JournalSoftButton
-            scope.launch {
-                if (entries.saveTitle(id, title, current.revision)) { entry = entries.load(id); message = "Title saved" }
-                else message = "Title changed elsewhere. Reopen entry."
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) flush() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); flush() }
+    }
+    LaunchedEffect(pageForText?.id) {
+        pageForText?.let { page ->
+            pageTextBusy = true
+            confirmedPageText = withContext(Dispatchers.IO) { pageText.load(page.id) }
+            val recovered = withContext(Dispatchers.IO) { drafts.loadEdit(page.id) }
+            manualText = recovered?.second ?: confirmedPageText
+            pageTextSnapshot.set(Triple(page.id, manualText, confirmedPageText))
+            pageTextStatus = if (recovered == null) "" else "Draft restored"
+            pageTextBusy = false
+        }
+    }
+    LaunchedEffect(pageForText?.id, manualText, confirmedPageText, pageTextBusy) {
+        val page = pageForText
+        if (page != null && !pageTextBusy && manualText != confirmedPageText) {
+            pageTextStatus = "Saving draft…"
+            delay(450)
+            try {
+                withContext(Dispatchers.IO) { drafts.saveEdit(page.id, "", manualText) }
+                pageTextStatus = "Draft saved"
+            } catch (error: Exception) { pageTextStatus = "Draft could not be saved" }
+        }
+    }
+    if (!loaded) {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    if (entry == null) {
+        PaperCardSurface(Modifier.padding(20.dp)) { Text(loadError ?: "This entry could not be found.") }
+        return
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text("Dear journal,", style = MaterialTheme.typography.headlineLarge)
+        Text("A moment to remember", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
+        message?.let { Spacer(Modifier.height(10.dp)); JournalNotice(it, Modifier.fillMaxWidth()) }
+        if (saving) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        Spacer(Modifier.height(18.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                LetterEntryForm(
+                    date = entry?.journalDate?.let(LocalDate::parse) ?: LocalDate.now(),
+                    onDateClick = null,
+                    title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
+                    body = body, onBodyChange = { body = it; editSnapshot.set(title to it) }
+                ) {
+                    Text("KEPT WITH THIS ENTRY", style = MaterialTheme.typography.labelSmall,
+                        color = MutedInk, letterSpacing = 1.3.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (pages.isEmpty()) "Just your words" else "${pages.size} paper page${if (pages.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodyMedium, color = Ink)
+                }
             }
-        }) { Text("Save title") }
-        }
-        if (entry?.deletedAt == null) {
-            TextButton(enabled = entry != null, onClick = { scope.launch { entries.delete(id); entry = entries.load(id); message = "Entry deleted" } }) { Text("Delete entry") }
-        } else {
-            TextButton(onClick = { scope.launch { entries.restore(id); entry = entries.load(id); message = "Entry restored" } }) { Text("Undo delete") }
-        }
-        message?.let { Text(it) }
-        Text("Paper pages", style = MaterialTheme.typography.titleLarge)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("Notebook", color = MutedInk)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = entry?.notebookId == null,
+                        onClick = { scope.launch { entries.setNotebook(id, null); entry = entries.load(id) } },
+                        label = { Text("None") }, shape = CircleShape)
+                    notebooks.forEach { notebook ->
+                        FilterChip(selected = entry?.notebookId == notebook.id,
+                            onClick = { scope.launch { entries.setNotebook(id, notebook.id); entry = entries.load(id) } },
+                            label = { Text(notebook.name) }, shape = CircleShape)
+                    }
+                }
+            }
+            if (pages.isNotEmpty()) item { Text("Paper pages", style = MaterialTheme.typography.titleMedium) }
             itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
                 PaperCardSurface(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().clickable { viewing = index }) {
-                        PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail", Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)))
+                        PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail",
+                            Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)))
                         Text("Page ${index + 1} · tap photo to zoom", modifier = Modifier.padding(12.dp))
                     }
-                    JournalSoftButton(onClick = { selectedPage = index }) { Text("View or transcribe page ${index + 1}") }
+                    Spacer(Modifier.height(8.dp))
+                    JournalSoftButton(onClick = { pageForText = page }) { Text("Type page text") }
+                }
+            }
+            item {
+                if (entry?.deletedAt == null) {
+                    TextButton(enabled = entry != null, onClick = {
+                        scope.launch { entries.delete(id); entry = entries.load(id); message = "Entry deleted" }
+                    }) { Text("Delete entry") }
+                } else {
+                    TextButton(onClick = {
+                        scope.launch { entries.restore(id); entry = entries.load(id); message = "Entry restored" }
+                    }) { Text("Undo delete") }
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        if (draftStatus.isNotEmpty()) Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        JournalPrimaryButton(enabled = entry != null && entry?.deletedAt == null && !saving, onClick = {
+            val current = entry ?: return@JournalPrimaryButton
+            saving = true
+            scope.launch {
+                try {
+                    if (entries.saveContent(id, title, body, current.revision)) {
+                        entry = entries.load(id)
+                        savedSnapshot.set(title to body)
+                        drafts.clearEdit(id)
+                        draftStatus = "Saved"
+                        message = "Entry saved"
+                    } else message = "Entry changed elsewhere. Reopen entry."
+                } catch (error: Exception) {
+                    message = error.message ?: "Could not save entry"
+                } finally { saving = false }
+            }
+        }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
+            Spacer(Modifier.weight(1f))
+            Text("Save entry", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            JournalArrowIcon()
+        }
     }
     pages.getOrNull(viewing)?.let { page ->
-        ZoomablePhoto(capture.imageFile(page.imageRef), capture.imageFile(page.originalRef), "Page ${viewing + 1} photo", onDismiss = { viewing = -1 })
+        ZoomablePhoto(capture.imageFile(page.imageRef), capture.imageFile(page.originalRef),
+            "Page ${viewing + 1} photo", onDismiss = { viewing = -1 })
     }
-    pages.getOrNull(selectedPage)?.let { page ->
-        AlertDialog(onDismissRequest = { if (!ocrBusy) selectedPage = -1 },
-            title = { Text("Page ${selectedPage + 1} transcription") },
+    pageForText?.let { page ->
+        AlertDialog(onDismissRequest = {
+            if (!pageTextBusy) {
+                if (manualText != confirmedPageText) runCatching { drafts.saveEdit(page.id, "", manualText) }
+                pageForText = null
+            }
+        },
+            title = { Text("Page text") },
             text = {
                 Column {
-                    Text("Review the photo before saving. Handwriting recognition can make mistakes.")
-                    PreviewImage(capture.imageFile(page.imageRef), "Page ${selectedPage + 1} photo for transcription", Modifier.fillMaxWidth().height(160.dp))
-                    Text(if (savedTranscription?.modelVersion == "reviewed") "Reviewed text" else "Machine draft")
-                    if (ocrBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    OutlinedTextField(transcription, { transcription = it }, enabled = !ocrBusy,
-                        label = { Text("Transcription") }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), minLines = 6)
-                    if (savedTranscription == null) TextButton(enabled = !ocrBusy, onClick = {
-                        ocrBusy = true
-                        scope.launch {
-                            try { savedTranscription = ocr.recognize(page); transcription = savedTranscription?.text.orEmpty(); message = "Draft ready for review" }
-                            catch (error: Exception) { message = error.message ?: "Could not recognize page" }
-                            finally { ocrBusy = false }
-                        }
-                    }) { Text("Recognize photo on device") }
-                    else if (savedTranscription?.modelVersion != "reviewed") TextButton(enabled = !ocrBusy, onClick = { replaceDraft = true }) { Text("Recognize again") }
+                    Text("Type what this photographed page says.", color = MutedInk)
+                    OutlinedTextField(manualText, {
+                        manualText = it
+                        pageTextSnapshot.set(Triple(page.id, it, confirmedPageText))
+                    }, enabled = !pageTextBusy,
+                        label = { Text("Page text") }, minLines = 6, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp))
+                    Text(pageTextStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium)
                 }
             },
-            confirmButton = { TextButton(enabled = !ocrBusy, onClick = {
-                ocrBusy = true
+            confirmButton = { TextButton(enabled = !pageTextBusy, onClick = {
+                pageTextBusy = true
                 scope.launch {
-                    try { savedTranscription = ocr.saveReviewed(page, transcription); message = "Transcription saved"; selectedPage = -1 }
-                    catch (error: Exception) { message = error.message ?: "Could not save transcription" }
-                    finally { ocrBusy = false }
+                    try {
+                        pageText.save(page, manualText)
+                        confirmedPageText = manualText
+                        pageTextSnapshot.set(null)
+                        drafts.clearEdit(page.id)
+                        message = "Page text saved"
+                        pageForText = null
+                    }
+                    catch (error: Exception) { message = error.message ?: "Could not save page text" }
+                    finally { pageTextBusy = false }
                 }
-            }) { Text("Save reviewed text") } },
-            dismissButton = { TextButton(enabled = !ocrBusy, onClick = { selectedPage = -1 }) { Text("Cancel") } })
+            }) { Text("Save text") } },
+            dismissButton = { TextButton(enabled = !pageTextBusy, onClick = {
+                if (manualText != confirmedPageText) runCatching { drafts.saveEdit(page.id, "", manualText) }
+                pageForText = null
+            }) { Text("Close") } })
     }
-    if (replaceDraft) AlertDialog(onDismissRequest = { replaceDraft = false }, title = { Text("Replace draft?") },
-        text = { Text("Recognition will replace unsaved edits on this page.") },
-        confirmButton = { TextButton(onClick = {
-            replaceDraft = false
-            val page = pages.getOrNull(selectedPage) ?: return@TextButton
-            ocrBusy = true
-            scope.launch {
-                try { savedTranscription = ocr.recognize(page); transcription = savedTranscription?.text.orEmpty() }
-                catch (error: Exception) { message = error.message ?: "Could not recognize page" }
-                finally { ocrBusy = false }
-            }
-        }) { Text("Replace") } }, dismissButton = { TextButton(onClick = { replaceDraft = false }) { Text("Cancel") } })
 }

@@ -9,6 +9,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -26,24 +27,44 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.myjournal.data.*
 import java.io.File
 import java.time.LocalDate
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
+fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organization: OrganizationRepository,
+    drafts: DraftRepository, onSaved: (String) -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var date by remember { mutableStateOf(LocalDate.now()) }
+    var draftId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var notebookId by remember { mutableStateOf<String?>(null) }
+    var notebookMenuOpen by remember { mutableStateOf(false) }
     var pages by remember { mutableStateOf<List<StagedPage>>(emptyList()) }
+    var draftLoaded by remember { mutableStateOf(false) }
+    var draftSaved by remember { mutableStateOf(false) }
+    val committed = remember { AtomicBoolean(false) }
+    var draftStatus by remember { mutableStateOf("Loading draft…") }
+    var confirmDiscard by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(-1) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -54,8 +75,42 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
     var top by remember { mutableFloatStateOf(0f) }
     var bottom by remember { mutableFloatStateOf(0f) }
     var turns by remember { mutableIntStateOf(0) }
-    val latestPages by rememberUpdatedState(pages)
-    DisposableEffect(capture) { onDispose { capture.discardNow(latestPages) } }
+    val latestDraft by rememberUpdatedState(WritingDraft(date, title, body, notebookId, pages, id = draftId))
+    val latestLoaded by rememberUpdatedState(draftLoaded)
+    val notebooks by organization.notebooks().collectAsState(initial = emptyList())
+    LaunchedEffect(drafts) {
+        val restored = withContext(Dispatchers.IO) { drafts.loadNew() }
+        if (restored != null) {
+            draftId = restored.id; date = restored.date; title = restored.title; body = restored.body; notebookId = restored.notebookId
+            pages = restored.pages.filter { page ->
+                runCatching { capture.stagedFile(page.original).exists() && capture.stagedFile(page.image).exists() &&
+                    capture.stagedFile(page.thumbnail).exists() }.getOrDefault(false)
+            }
+            message = "Draft restored"
+        }
+        draftStatus = if (restored == null) "" else "Draft restored"
+        draftLoaded = true
+    }
+    LaunchedEffect(draftId, date, title, body, notebookId, pages, draftLoaded, draftSaved) {
+        if (draftLoaded && !draftSaved) {
+            draftStatus = "Saving draft…"
+            delay(450)
+            try {
+                withContext(Dispatchers.IO) {
+                    if (!committed.get()) drafts.saveNew(WritingDraft(date, title, body, notebookId, pages, id = draftId))
+                }
+                draftStatus = if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) "Draft saved" else ""
+            } catch (error: Exception) { draftStatus = "Draft could not be saved" }
+        }
+    }
+    DisposableEffect(drafts, lifecycleOwner) {
+        val flush = {
+            if (latestLoaded && !committed.get()) runCatching { drafts.saveNew(latestDraft) }
+        }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) flush() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); flush() }
+    }
 
     fun importUris(uris: List<Uri>, source: String) {
         if (uris.isEmpty()) return
@@ -80,7 +135,6 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
                     if (old == null) pages = pages + replacement
                     else {
                         pages = pages.toMutableList().also { it[retakeIndex] = replacement }
-                        capture.discard(listOf(old))
                     }
                 }
                 catch (error: Exception) { message = error.message ?: "Could not capture image" }
@@ -92,30 +146,52 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importUris(it, "PHOTO_PICKER") }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importUris(it, "DOCUMENT_PICKER") }
 
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("A new page", style = MaterialTheme.typography.headlineLarge)
-        Text("Keep this moment close.", color = MutedInk)
-        Spacer(Modifier.height(16.dp))
-        PaperCardSurface(Modifier.fillMaxWidth()) {
-        OutlinedTextField(title, { title = it }, label = { Text("Optional title") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            shape = RoundedCornerShape(24.dp))
-        JournalSoftButton(onClick = {
-            DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-        }, modifier = Modifier.fillMaxWidth()) { Text("Date written: $date") }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            JournalSoftButton(enabled = !busy, onClick = {
-                try { retakeIndex = -1; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
-                catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
-            }) { Text("Camera") }
-            JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Photos") }
-            JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("Files") }
-        }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("Your pages", style = MaterialTheme.typography.titleLarge)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (!draftLoaded) {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text("Dear journal,", style = MaterialTheme.typography.headlineLarge)
+        Text("A moment to pause", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
+        message?.let { Spacer(Modifier.height(10.dp)); JournalNotice(it, Modifier.fillMaxWidth()) }
+        if (busy) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        Spacer(Modifier.height(18.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                LetterEntryForm(date, onDateClick = {
+                    DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
+                        date.year, date.monthValue - 1, date.dayOfMonth).show()
+                }, title = title, onTitleChange = { title = it }, body = body, onBodyChange = { body = it }) {
+                    Text("ATTACH A MEMORY", style = MaterialTheme.typography.labelSmall, color = MutedInk, letterSpacing = 1.3.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JournalSoftButton(enabled = !busy, onClick = {
+                            try { retakeIndex = -1; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
+                            catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
+                        }) { Text("＋ Camera") }
+                        JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ Photos") }
+                        JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
+                    }
+                }
+            }
+            item {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Notebook", color = MutedInk, modifier = Modifier.padding(end = 12.dp))
+                    Box {
+                        JournalSoftButton(onClick = { notebookMenuOpen = true }) {
+                            Text(notebooks.find { it.id == notebookId }?.name ?: "None")
+                            Text("⌄")
+                        }
+                        DropdownMenu(expanded = notebookMenuOpen, onDismissRequest = { notebookMenuOpen = false }) {
+                            DropdownMenuItem(text = { Text("None") }, onClick = { notebookId = null; notebookMenuOpen = false })
+                            notebooks.forEach { notebook ->
+                                DropdownMenuItem(text = { Text(notebook.name) }, onClick = { notebookId = notebook.id; notebookMenuOpen = false })
+                            }
+                        }
+                    }
+                }
+            }
+            if (pages.isNotEmpty()) item { Text("Attached pages", style = MaterialTheme.typography.titleMedium) }
             itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
                 PaperCardSurface(Modifier.fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -139,15 +215,50 @@ fun CaptureScreen(capture: CaptureRepository, onSaved: (String) -> Unit) {
                 }
             }
         }
-        JournalPrimaryButton(enabled = pages.isNotEmpty() && !busy, onClick = {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) {
+                JournalSoftButton(enabled = !busy, onClick = { confirmDiscard = true }) { Text("Discard draft") }
+            }
+        }
+        JournalPrimaryButton(enabled = (pages.isNotEmpty() || title.isNotBlank() || body.isNotBlank()) && !busy, onClick = {
             busy = true
             scope.launch {
-                try { val id = capture.commit(date, title, pages).id; pages = emptyList(); onSaved(id) }
+                try {
+                    val entry = if (pages.isEmpty()) entries.create(date, title, notebookId, body, draftId)
+                        else capture.commit(date, title, pages, body, notebookId, draftId)
+                    committed.set(true)
+                    draftSaved = true
+                    runCatching { drafts.clearNew() }
+                    pages = emptyList()
+                    onSaved(entry.id)
+                }
                 catch (error: Exception) { message = error.message ?: "Could not save entry" }
                 busy = false
             }
-        }, modifier = Modifier.fillMaxWidth().height(58.dp)) { Text("Save ${pages.size} page${if (pages.size == 1) "" else "s"}") }
+        }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
+            Spacer(Modifier.weight(1f))
+            Text("Keep this entry", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            JournalArrowIcon()
+        }
     }
+
+    if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false },
+        title = { Text("Discard this draft?") },
+        text = { Text("The writing and unsaved photos in this draft will be removed.") },
+        confirmButton = { TextButton(onClick = {
+            val discarded = pages
+            title = ""; body = ""; pages = emptyList(); notebookId = null; date = LocalDate.now()
+            draftId = UUID.randomUUID().toString()
+            drafts.clearNew()
+            scope.launch { capture.discard(discarded) }
+            draftStatus = "Draft discarded"
+            confirmDiscard = false
+        }) { Text("Discard") } },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep draft") } })
 
     val page = pages.getOrNull(selected)
     if (page != null) AlertDialog(onDismissRequest = { selected = -1 }, title = { Text("Edit page ${selected + 1}") }, text = {
