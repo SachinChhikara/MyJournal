@@ -14,10 +14,12 @@ data class WritingDraft(
     val body: String = "",
     val notebookId: String? = null,
     val pages: List<StagedPage> = emptyList(),
+    val coverArt: String? = null,
+    val coverPhoto: StagedPage? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val id: String = UUID.randomUUID().toString()
 ) {
-    val hasContent get() = title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()
+    val hasContent get() = title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty() || coverArt != null || coverPhoto != null
 }
 
 class DraftRepository(context: Context) {
@@ -30,6 +32,11 @@ class DraftRepository(context: Context) {
             id = json.optString("id").takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString(),
             title = json.optString("title"), body = json.optString("body"),
             notebookId = json.optString("notebookId").takeIf { it.isNotEmpty() },
+            coverArt = json.optString("coverArt").takeIf { it.isNotEmpty() },
+            coverPhoto = json.optJSONObject("coverPhoto")?.let { page -> runCatching {
+                StagedPage(page.getString("id"), page.getString("original"), page.getString("image"),
+                    page.getString("thumbnail"), page.getInt("width"), page.getInt("height"), page.getString("source"))
+            }.getOrNull() },
             pages = (0 until pages.length()).mapNotNull { index ->
                 runCatching {
                     val page = pages.getJSONObject(index)
@@ -49,7 +56,11 @@ class DraftRepository(context: Context) {
         } }
         write("new", JSONObject().put("id", draft.id).put("date", draft.date.toString()).put("title", draft.title)
             .put("body", draft.body).put("notebookId", draft.notebookId ?: "")
-            .put("pages", pages).put("updatedAt", draft.updatedAt))
+            .put("pages", pages).put("coverArt", draft.coverArt ?: "")
+            .put("coverPhoto", draft.coverPhoto?.let { page ->
+                JSONObject().put("id", page.id).put("original", page.original).put("image", page.image)
+                    .put("thumbnail", page.thumbnail).put("width", page.width).put("height", page.height).put("source", page.source)
+            }).put("updatedAt", draft.updatedAt))
     }
 
     @Synchronized fun clearNew() { AtomicFile(file("new")).delete() }

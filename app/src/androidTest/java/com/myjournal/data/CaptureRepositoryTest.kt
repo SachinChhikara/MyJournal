@@ -20,6 +20,37 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CaptureRepositoryTest {
+    @Test fun selectedCoverPhotoSurvivesRestartWithoutBecomingPage() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "cover-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
+        val entries = EntryRepository(db)
+        val testRoot = File(context.cacheDir, "cover-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = testRoot }
+        val capture = CaptureRepository(isolated, entries)
+        val source = File(context.cacheDir, "cover-source-${UUID.randomUUID()}.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(209, 185, 159))
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        bitmap.recycle()
+        try {
+            val photo = capture.stage(Uri.fromFile(source), "COVER_PICKER")
+            val entry = capture.commit(LocalDate.parse("2026-11-04"), "My cover", emptyList(), "Words", entryId = UUID.randomUUID().toString(), coverPhoto = photo)
+            assertTrue(entries.pages(entry.id).isEmpty())
+            assertEquals(photo.thumbnail, entries.load(entry.id)?.coverImageRef)
+            capture.recover()
+            assertTrue(capture.imageFile(photo.thumbnail).exists())
+            db.close()
+            val reopened = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
+            try { assertEquals(photo.thumbnail, EntryRepository(reopened).load(entry.id)?.coverImageRef) }
+            finally { reopened.close() }
+        } finally {
+            source.delete()
+            db.close()
+            context.deleteDatabase(dbName)
+            testRoot.deleteRecursively()
+        }
+    }
     @Test fun threePagesKeepChosenDateAndOrder() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "capture-${UUID.randomUUID()}.db"

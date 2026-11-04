@@ -103,8 +103,9 @@ class CaptureRepository(private val context: Context, private val entries: Entry
     }
 
     suspend fun commit(date: LocalDate, title: String?, pages: List<StagedPage>,
-        body: String = "", notebookId: String? = null, entryId: String = UUID.randomUUID().toString()): EntryEntity = withContext(Dispatchers.IO) {
-        require(pages.isNotEmpty()) { "Add at least one page" }
+        body: String = "", notebookId: String? = null, entryId: String = UUID.randomUUID().toString(),
+        coverArt: String? = null, coverPhoto: StagedPage? = null): EntryEntity = withContext(Dispatchers.IO) {
+        require(pages.isNotEmpty() || coverPhoto != null) { "Add a page or cover photo" }
         val moved = mutableListOf<Pair<File, File>>()
         try {
             pages.forEach { page ->
@@ -115,9 +116,18 @@ class CaptureRepository(private val context: Context, private val entries: Entry
                     moved += to to from
                 }
             }
-            entries.createWithPages(date, title, pages.mapIndexed { index, page ->
+            coverPhoto?.let { photo ->
+                val from = File(staging, photo.thumbnail)
+                val to = File(durable, photo.thumbnail)
+                require(from.exists() && from.renameTo(to)) { "Could not finalize cover photo" }
+                moved += to to from
+            }
+            val entry = if (pages.isEmpty()) entries.create(date, title, notebookId, body, entryId, coverArt, coverPhoto?.thumbnail)
+                else entries.createWithPages(date, title, pages.mapIndexed { index, page ->
                 PageImageEntity(page.id, entryId, index, page.image, page.original, page.thumbnail, page.width, page.height, page.source)
-            }, body, notebookId)
+            }, body, notebookId, coverArt, coverPhoto?.thumbnail)
+            coverPhoto?.let { photo -> listOf(photo.original, photo.image).forEach { File(staging, it).delete() } }
+            entry
         } catch (error: Exception) {
             moved.forEach { (to, from) -> to.renameTo(from) }
             throw error

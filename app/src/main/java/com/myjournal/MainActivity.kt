@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         window.isNavigationBarContrastEnforced = false
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         val entries = EntryRepository(db)
         val organization = OrganizationRepository(db)
         val capture = CaptureRepository(applicationContext, entries)
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val unfinished = drafts.loadNew()
-                val photosCommitted = capture.recover(unfinished?.pages.orEmpty())
+                val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
                 setContent { JournalApp(entries, organization, capture, drafts, pageText) }
             } catch (error: Exception) {

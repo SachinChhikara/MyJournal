@@ -20,7 +20,7 @@ class DraftRepositoryTest {
         try {
             val page = StagedPage(UUID.randomUUID().toString(), "original.jpg", "image.jpg", "thumb.jpg", 300, 400, "TEST")
             val first = DraftRepository(isolated)
-            val draft = WritingDraft(LocalDate.parse("2026-11-04"), "Fictional morning", "A little light.", null, listOf(page))
+            val draft = WritingDraft(LocalDate.parse("2026-11-04"), "Fictional morning", "A little light.", null, listOf(page), "flowers", page)
             first.saveNew(draft)
             val reopened = DraftRepository(isolated)
             val restored = reopened.loadNew()!!
@@ -29,6 +29,8 @@ class DraftRepositoryTest {
             assertEquals("A little light.", restored.body)
             assertEquals(LocalDate.parse("2026-11-04"), restored.date)
             assertEquals(listOf(page), restored.pages)
+            assertEquals("flowers", restored.coverArt)
+            assertEquals(page, restored.coverPhoto)
             val id = UUID.randomUUID().toString()
             first.saveEdit(id, "Revised", "A revised fictional note.")
             assertEquals("Revised" to "A revised fictional note.", reopened.loadEdit(id))

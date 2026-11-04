@@ -60,6 +60,8 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
     var notebookId by remember { mutableStateOf<String?>(null) }
     var notebookMenuOpen by remember { mutableStateOf(false) }
     var pages by remember { mutableStateOf<List<StagedPage>>(emptyList()) }
+    var coverArt by remember { mutableStateOf<String?>(null) }
+    var coverPhoto by remember { mutableStateOf<StagedPage?>(null) }
     var draftLoaded by remember { mutableStateOf(false) }
     var draftSaved by remember { mutableStateOf(false) }
     val committed = remember { AtomicBoolean(false) }
@@ -75,7 +77,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
     var top by remember { mutableFloatStateOf(0f) }
     var bottom by remember { mutableFloatStateOf(0f) }
     var turns by remember { mutableIntStateOf(0) }
-    val latestDraft by rememberUpdatedState(WritingDraft(date, title, body, notebookId, pages, id = draftId))
+    val latestDraft by rememberUpdatedState(WritingDraft(date, title, body, notebookId, pages, coverArt, coverPhoto, id = draftId))
     val latestLoaded by rememberUpdatedState(draftLoaded)
     val notebooks by organization.notebooks().collectAsState(initial = emptyList())
     LaunchedEffect(drafts) {
@@ -86,18 +88,20 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                 runCatching { capture.stagedFile(page.original).exists() && capture.stagedFile(page.image).exists() &&
                     capture.stagedFile(page.thumbnail).exists() }.getOrDefault(false)
             }
+            coverArt = restored.coverArt
+            coverPhoto = restored.coverPhoto?.takeIf { capture.stagedFile(it.thumbnail).exists() }
             message = "Draft restored"
         }
         draftStatus = if (restored == null) "" else "Draft restored"
         draftLoaded = true
     }
-    LaunchedEffect(draftId, date, title, body, notebookId, pages, draftLoaded, draftSaved) {
+    LaunchedEffect(draftId, date, title, body, notebookId, pages, coverArt, coverPhoto, draftLoaded, draftSaved) {
         if (draftLoaded && !draftSaved) {
             draftStatus = "Saving draft…"
             delay(450)
             try {
                 withContext(Dispatchers.IO) {
-                    if (!committed.get()) drafts.saveNew(WritingDraft(date, title, body, notebookId, pages, id = draftId))
+                    if (!committed.get()) drafts.saveNew(WritingDraft(date, title, body, notebookId, pages, coverArt, coverPhoto, id = draftId))
                 }
                 draftStatus = if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) "Draft saved" else ""
             } catch (error: Exception) { draftStatus = "Draft could not be saved" }
@@ -144,6 +148,20 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
         cameraTarget = null
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importUris(it, "PHOTO_PICKER") }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                try {
+                    val replacement = capture.stage(uri, "COVER_PICKER")
+                    coverPhoto?.let { capture.discard(listOf(it)) }
+                    coverPhoto = replacement
+                    coverArt = null
+                } catch (error: Exception) { message = error.message ?: "Could not import cover photo" }
+                finally { busy = false }
+            }
+        }
+    }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importUris(it, "DOCUMENT_PICKER") }
 
     if (!draftLoaded) {
@@ -173,6 +191,16 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                         JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
                     }
                 }
+            }
+            item {
+                CoverArtPicker(coverArt, coverPhoto, capture,
+                    onSelectArt = { art ->
+                        coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }
+                        coverPhoto = null; coverArt = art
+                    },
+                    onPickPhoto = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onRemovePhoto = { coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }; coverPhoto = null },
+                    enabled = !busy)
             }
             item {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -227,8 +255,8 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
             busy = true
             scope.launch {
                 try {
-                    val entry = if (pages.isEmpty()) entries.create(date, title, notebookId, body, draftId)
-                        else capture.commit(date, title, pages, body, notebookId, draftId)
+                    val entry = if (pages.isEmpty() && coverPhoto == null) entries.create(date, title, notebookId, body, draftId, coverArt)
+                        else capture.commit(date, title, pages, body, notebookId, draftId, coverArt, coverPhoto)
                     committed.set(true)
                     draftSaved = true
                     runCatching { drafts.clearNew() }
@@ -250,8 +278,8 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
         title = { Text("Discard this draft?") },
         text = { Text("The writing and unsaved photos in this draft will be removed.") },
         confirmButton = { TextButton(onClick = {
-            val discarded = pages
-            title = ""; body = ""; pages = emptyList(); notebookId = null; date = LocalDate.now()
+            val discarded = pages + listOfNotNull(coverPhoto)
+            title = ""; body = ""; pages = emptyList(); coverArt = null; coverPhoto = null; notebookId = null; date = LocalDate.now()
             draftId = UUID.randomUUID().toString()
             drafts.clearNew()
             scope.launch { capture.discard(discarded) }

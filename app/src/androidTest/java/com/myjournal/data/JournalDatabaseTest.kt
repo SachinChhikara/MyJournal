@@ -26,6 +26,12 @@ class JournalDatabaseTest {
         assertEquals(listOf(late.id, early.id), repo.range(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-03")).map { it.id })
         assertEquals(early, repo.load(early.id))
     }
+    @Test fun chosenIllustrationIsStoredWithEntry() = runBlocking {
+        val entries = EntryRepository(db)
+        val entry = entries.create(LocalDate.parse("2026-11-04"), "Wildflowers", body = "A quiet day", coverArt = "flowers")
+        assertEquals("flowers", entries.load(entry.id)?.coverArt)
+        assertNull(entries.load(entry.id)?.coverImageRef)
+    }
     @Test fun foreignKeysAndTagNotebookAssociations() = runBlocking {
         val org = OrganizationRepository(db)
         val notebook = FictionalFixtures.notebook()

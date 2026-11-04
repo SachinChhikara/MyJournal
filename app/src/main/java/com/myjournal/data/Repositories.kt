@@ -9,10 +9,10 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
     fun observe(): Flow<List<EntryEntity>> = db.entries().observeAll()
     fun search(query: String): Flow<List<EntryEntity>> = db.entries().search(query.trim())
     suspend fun create(date: LocalDate, title: String?, notebookId: String? = null, body: String = "",
-        id: String = UUID.randomUUID().toString()): EntryEntity {
+        id: String = UUID.randomUUID().toString(), coverArt: String? = null, coverImageRef: String? = null): EntryEntity {
         val now = clock()
         val entry = EntryEntity(id, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() },
-            now, now, notebookId, "JOURNAL", body = body)
+            now, now, notebookId, "JOURNAL", body = body, coverArt = coverArt, coverImageRef = coverImageRef)
         db.entries().insert(entry)
         return entry
     }
@@ -28,11 +28,11 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
     suspend fun pages(entryId: String) = db.pages().forEntry(entryId)
     suspend fun referencedImageFiles(): Set<String> = db.pages().allRefs().toSet()
     suspend fun createWithPages(date: LocalDate, title: String?, pages: List<PageImageEntity>,
-        body: String = "", notebookId: String? = null): EntryEntity = db.withTransaction {
+        body: String = "", notebookId: String? = null, coverArt: String? = null, coverImageRef: String? = null): EntryEntity = db.withTransaction {
         require(pages.isNotEmpty())
         val now = clock()
         val entry = EntryEntity(pages.first().entryId, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() },
-            now, now, notebookId, "JOURNAL", body = body)
+            now, now, notebookId, "JOURNAL", body = body, coverArt = coverArt, coverImageRef = coverImageRef)
         db.entries().insert(entry)
         pages.forEachIndexed { index, page -> db.pages().insert(page.copy(position = index)) }
         entry

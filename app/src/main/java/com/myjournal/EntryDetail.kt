@@ -1,6 +1,7 @@
 package com.myjournal
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -129,6 +132,19 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
         if (saving) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(18.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (entry?.coverImageRef != null || coverDrawable(entry?.coverArt) != null) item {
+                PaperCardSurface(Modifier.fillMaxWidth()) {
+                    Text("Entry picture", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    val coverRef = entry?.coverImageRef
+                    if (coverRef != null) PreviewImage(capture.imageFile(coverRef), "Entry cover photo",
+                        Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
+                    else coverDrawable(entry?.coverArt)?.let { art ->
+                        Image(painterResource(art), null, Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp)),
+                            contentScale = ContentScale.Crop)
+                    }
+                }
+            }
             item {
                 LetterEntryForm(
                     date = entry?.journalDate?.let(LocalDate::parse) ?: LocalDate.now(),

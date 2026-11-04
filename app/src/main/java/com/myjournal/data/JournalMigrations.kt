@@ -21,3 +21,10 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE `entries` ADD COLUMN `body` TEXT NOT NULL DEFAULT ''")
     }
 }
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `entries` ADD COLUMN `coverArt` TEXT")
+        db.execSQL("ALTER TABLE `entries` ADD COLUMN `coverImageRef` TEXT")
+    }
+}

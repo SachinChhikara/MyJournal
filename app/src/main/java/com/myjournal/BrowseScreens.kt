@@ -162,7 +162,13 @@ internal fun EntryCard(entry: EntryEntity, entries: EntryRepository, capture: Ca
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (firstPage != null) {
+            if (entry.coverImageRef != null) {
+                PreviewImage(capture.imageFile(entry.coverImageRef), "Entry cover photo",
+                    Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), maxEdge = 256, contentScale = ContentScale.Crop)
+            } else if (entry.coverArt != null && coverDrawable(entry.coverArt) != null) {
+                Image(painter = painterResource(coverDrawable(entry.coverArt)!!), contentDescription = null,
+                    modifier = Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
+            } else if (firstPage != null) {
                 PreviewImage(capture.imageFile(firstPage!!.thumbnailRef), "First page thumbnail",
                     Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), maxEdge = 256, contentScale = ContentScale.Crop)
             } else {
