@@ -38,18 +38,19 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         val entries = EntryRepository(db)
         val organization = OrganizationRepository(db)
         val capture = CaptureRepository(applicationContext, entries)
         val drafts = DraftRepository(applicationContext)
         val pageText = PageTextRepository(db)
+        val gratitude = GratitudeRepository(db)
         lifecycleScope.launch {
             try {
                 val unfinished = drafts.loadNew()
                 val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
-                setContent { JournalApp(entries, organization, capture, drafts, pageText) }
+                setContent { JournalApp(entries, organization, capture, drafts, pageText, gratitude) }
             } catch (error: Exception) {
                 setContent {
                     JournalTheme {
@@ -68,7 +69,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
-    drafts: DraftRepository, pageText: PageTextRepository) {
+    drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
@@ -91,7 +92,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                         Spacer(Modifier.weight(1f))
-                        if (currentRoute in listOf("home", "entries", "calendar")) {
+                        if (currentRoute in listOf("home", "entries", "calendar", "gratitude")) {
                             TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk) }
                         }
                     }
@@ -105,7 +106,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                     Box {
                     PaperTexture(Modifier.matchParentSize())
                     Row(Modifier.fillMaxWidth().heightIn(min = 74.dp).padding(horizontal = 8.dp, vertical = 8.dp)) {
-                        listOf("home" to "Home", "entries" to "Entries", "calendar" to "Calendar").forEach { (route, label) ->
+                        listOf("home" to "Home", "entries" to "Entries", "gratitude" to "Gratitude", "calendar" to "Calendar").forEach { (route, label) ->
                             val active = currentRoute == route
                             Column(Modifier.weight(1f).clickable { nav.navigate(route) { launchSingleTop = true; popUpTo("home") } },
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -133,6 +134,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 }
                 composable("capture") { CaptureScreen(capture, entries, organization, drafts) { id -> nav.navigate("entry/$id") { popUpTo("home") } } }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, openEntry = { nav.navigate("entry/$it") }) }
+                composable("gratitude") { GratitudeScreen(gratitude) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
                     EntryDetail(id, entries, organization, capture, drafts, pageText)

@@ -60,3 +60,19 @@ class ReflectionRepository(private val db: JournalDatabase) {
     suspend fun due(now: Long) = db.reflections().due(now)
     suspend fun forWeek(date: LocalDate) = db.reflections().forWeek(date.toString())
 }
+
+class GratitudeRepository(private val db: JournalDatabase, private val clock: () -> Long = System::currentTimeMillis) {
+    fun observe(): Flow<List<GratitudeNoteEntity>> = db.gratitude().observeAll()
+    suspend fun create(date: LocalDate, text: String) {
+        val clean = text.trim()
+        require(clean.isNotEmpty())
+        val now = clock()
+        db.gratitude().insert(GratitudeNoteEntity(UUID.randomUUID().toString(), date.toString(), clean, now, now))
+    }
+    suspend fun update(id: String, date: LocalDate, text: String): Boolean {
+        val clean = text.trim()
+        require(clean.isNotEmpty())
+        return db.gratitude().update(id, date.toString(), clean, clock()) == 1
+    }
+    suspend fun delete(id: String): Boolean = db.gratitude().delete(id) == 1
+}
