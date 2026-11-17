@@ -27,9 +27,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 internal val Paper = Color(0xFFF7F1E6)
 internal val PaperCard = Color(0xFFFFFBF4)
@@ -50,35 +49,28 @@ private val journalColors = lightColorScheme(
     onSurfaceVariant = MutedInk, outline = SoftLine, error = Color(0xFF9D453A)
 )
 
-private val lora = FontFamily(Font(R.font.lora, weight = FontWeight.Normal,
-    variationSettings = FontVariation.Settings(FontVariation.weight(400))))
-private val nunito = FontFamily(
-    Font(R.font.nunito, weight = FontWeight.Normal,
-        variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.nunito, weight = FontWeight.Medium,
-        variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.nunito, weight = FontWeight.SemiBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.nunito, weight = FontWeight.Bold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(700)))
-)
+internal val JournalHandwriting = FontFamily(Font(R.font.caveat))
 
 @Composable
 internal fun JournalTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = journalColors,
         typography = Typography(
-            headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = lora),
-            headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = lora),
-            headlineSmall = MaterialTheme.typography.headlineSmall.copy(fontFamily = lora),
-            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = lora),
-            titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = lora),
-            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = nunito),
-            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = nunito),
-            bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = nunito),
-            labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = nunito),
-            labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = nunito),
-            labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = nunito)
+            displayLarge = MaterialTheme.typography.displayLarge.copy(fontFamily = JournalHandwriting),
+            displayMedium = MaterialTheme.typography.displayMedium.copy(fontFamily = JournalHandwriting),
+            displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = JournalHandwriting),
+            headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = JournalHandwriting, fontSize = 40.sp, lineHeight = 46.sp),
+            headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = JournalHandwriting, fontSize = 35.sp, lineHeight = 41.sp),
+            headlineSmall = MaterialTheme.typography.headlineSmall.copy(fontFamily = JournalHandwriting, fontSize = 31.sp, lineHeight = 37.sp),
+            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = JournalHandwriting, fontSize = 29.sp, lineHeight = 35.sp),
+            titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 31.sp),
+            titleSmall = MaterialTheme.typography.titleSmall.copy(fontFamily = JournalHandwriting, fontSize = 22.sp, lineHeight = 28.sp),
+            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = JournalHandwriting, fontSize = 22.sp, lineHeight = 30.sp),
+            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = JournalHandwriting, fontSize = 20.sp, lineHeight = 27.sp),
+            bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = JournalHandwriting, fontSize = 18.sp, lineHeight = 24.sp),
+            labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = JournalHandwriting, fontSize = 21.sp, lineHeight = 27.sp),
+            labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = JournalHandwriting, fontSize = 19.sp, lineHeight = 24.sp),
+            labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = JournalHandwriting, fontSize = 17.sp, lineHeight = 22.sp)
         ),
         shapes = Shapes(
             small = RoundedCornerShape(18.dp),
