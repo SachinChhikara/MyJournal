@@ -10,15 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val letterDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy")
-private val handwriting = FontFamily(Font(R.font.caveat))
 
 @Composable
 internal fun LetterEntryForm(
@@ -45,13 +42,13 @@ internal fun LetterEntryForm(
         HorizontalDivider(color = SoftLine)
         Spacer(Modifier.height(16.dp))
         LetterTextField(title, onTitleChange, "A title for today", "Entry title",
-            TextStyle(fontFamily = handwriting, fontSize = 31.sp, lineHeight = 38.sp, color = Ink),
+            TextStyle(fontFamily = JournalHandwriting, fontSize = 31.sp, lineHeight = 38.sp, color = Ink),
             Modifier.fillMaxWidth().heightIn(min = 48.dp))
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = SoftLine)
         Spacer(Modifier.height(18.dp))
         LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
-            TextStyle(fontFamily = handwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
+            TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
             Modifier.fillMaxWidth().heightIn(min = 260.dp))
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = SoftLine)
