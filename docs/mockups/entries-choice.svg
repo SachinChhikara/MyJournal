@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="430" height="910" viewBox="0 0 430 910">
+<defs>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#756654" flood-opacity=".14"/></filter>
+  <pattern id="paper" width="68" height="68" patternUnits="userSpaceOnUse"><circle cx="8" cy="12" r=".6" fill="#b9a58b" opacity=".28"/><circle cx="42" cy="38" r=".5" fill="#b9a58b" opacity=".2"/><circle cx="20" cy="59" r=".5" fill="#b9a58b" opacity=".2"/></pattern>
+</defs>
+<rect width="430" height="910" fill="#e8dfd2"/>
+<rect x="20" y="16" width="390" height="878" rx="35" fill="#f7f1e6" filter="url(#shadow)"/>
+<rect x="20" y="16" width="390" height="878" rx="35" fill="url(#paper)"/>
+<text x="48" y="56" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#38281f">9:41</text>
+<text x="335" y="56" font-family="Arial,sans-serif" font-size="12" fill="#38281f">●  ▰</text>
+<rect x="20" y="72" width="390" height="48" fill="#f7f1e6"/>
+<rect x="43" y="82" width="126" height="26" rx="13" fill="#f3e3d9"/>
+<text x="106" y="99" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#a6634b">DEV · FICTIONAL ONLY</text>
+<text x="346" y="100" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="#766458">Notebooks</text>
+<text x="44" y="153" font-family="Arial,sans-serif" font-size="11" letter-spacing="2" fill="#766458">ALL MY PAGES</text>
+<text x="43" y="194" font-family="Georgia,serif" font-size="35" fill="#38281f">Your entries</text>
+<text x="44" y="219" font-family="Arial,sans-serif" font-size="13" fill="#766458">A little place for every moment.</text>
+<path d="M349 213q18-32 26-64m-22 45q-13-13-13-27 18 7 13 27zm9-26q5-20 19-21-1 17-19 21z" fill="#849477" stroke="#61705a" stroke-width="1.5"/>
+<text x="44" y="267" font-family="Arial,sans-serif" font-size="11" font-weight="bold" letter-spacing="2" fill="#766458">NEW ENTRY</text>
+<rect x="42" y="283" width="346" height="84" rx="28" fill="#718064" filter="url(#shadow)"/>
+<circle cx="78" cy="325" r="22" fill="#f7f1e6"/>
+<rect x="66" y="318" width="24" height="17" rx="3" fill="none" stroke="#718064" stroke-width="2"/>
+<circle cx="78" cy="326" r="5" fill="none" stroke="#718064" stroke-width="2"/>
+<path d="M70 318l3-4h10l3 4" fill="none" stroke="#718064" stroke-width="2"/>
+<text x="111" y="321" font-family="Georgia,serif" font-size="18" fill="#fffaf2">Take a picture</text>
+<text x="111" y="344" font-family="Arial,sans-serif" font-size="12" fill="#f2f2e9">of your handwritten entry</text>
+<text x="361" y="335" font-family="Arial,sans-serif" font-size="28" fill="#fffaf2">›</text>
+<rect x="42" y="379" width="346" height="84" rx="28" fill="#e9ecdd" stroke="#cfdbc7"/>
+<circle cx="78" cy="421" r="22" fill="#fffaf2"/>
+<path d="M68 433l4-10 15-15 6 6-15 15-10 4zm15-21l6 6" fill="none" stroke="#718064" stroke-width="2" stroke-linejoin="round"/>
+<text x="111" y="417" font-family="Georgia,serif" font-size="18" fill="#38281f">Type an entry</text>
+<text x="111" y="440" font-family="Arial,sans-serif" font-size="12" fill="#766458">Write your thoughts here</text>
+<text x="361" y="431" font-family="Arial,sans-serif" font-size="28" fill="#718064">›</text>
+<rect x="42" y="486" width="346" height="54" rx="27" fill="#fffbf4" stroke="#e7dbca"/>
+<circle cx="67" cy="513" r="7" fill="none" stroke="#718064" stroke-width="2"/><path d="M72 518l6 6" stroke="#718064" stroke-width="2"/>
+<text x="94" y="519" font-family="Arial,sans-serif" font-size="14" fill="#958277">Search your pages</text>
+<rect x="42" y="552" width="346" height="53" rx="26" fill="#718064"/>
+<text x="66" y="585" font-family="Georgia,serif" font-size="17" fill="#fffaf2">Browse by date</text><text x="355" y="586" font-family="Arial,sans-serif" font-size="25" fill="#fffaf2">›</text>
+<text x="44" y="650" font-family="Arial,sans-serif" font-size="11" font-weight="bold" letter-spacing="2" fill="#766458">RECENT PAGES</text>
+<rect x="42" y="668" width="346" height="111" rx="23" fill="#fffbf4" stroke="#e7dbca" filter="url(#shadow)"/>
+<rect x="57" y="682" width="63" height="82" rx="15" fill="#e9ecdd"/>
+<text x="88" y="718" text-anchor="middle" font-family="Georgia,serif" font-size="26" fill="#61705a">18</text>
+<text x="88" y="739" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" letter-spacing="1" fill="#61705a">WED</text>
+<text x="136" y="705" font-family="Georgia,serif" font-size="19" fill="#38281f">A quiet morning</text>
+<text x="136" y="730" font-family="Georgia,serif" font-style="italic" font-size="13" fill="#766458">The light came through...</text>
+<text x="357" y="752" font-family="Arial,sans-serif" font-size="23" fill="#718064">›</text>
+<rect x="34" y="800" width="362" height="75" rx="30" fill="#fffbf4" stroke="#e7dbca" filter="url(#shadow)"/>
+<g text-anchor="middle" font-family="Arial,sans-serif" font-size="11" fill="#907a69"><text x="78" y="837" font-size="23">⌂</text><text x="78" y="858">Home</text><text x="166" y="837" font-size="22" fill="#61705a">▤</text><text x="166" y="858" fill="#61705a">Entries</text><text x="255" y="837" font-size="21">♡</text><text x="255" y="858">Gratitude</text><text x="348" y="837" font-size="21">▦</text><text x="348" y="858">Calendar</text></g>
+<rect x="155" y="869" width="23" height="3" rx="1.5" fill="#61705a"/>
+</svg>

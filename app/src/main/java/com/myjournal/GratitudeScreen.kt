@@ -39,7 +39,7 @@ fun GratitudeScreen(repository: GratitudeRepository) {
         showEditor = true
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("GRATITUDE", style = MaterialTheme.typography.labelMedium, color = MutedInk)
             Spacer(Modifier.height(8.dp))
