@@ -66,7 +66,7 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
     onBrowse: () -> Unit, openEntry: (String) -> Unit) {
     val entryFlow = remember(entries) { entries.observe() }
     val allEntries by produceState<List<EntryEntity>?>(null, entryFlow) { entryFlow.collect { value = it } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
             Box(Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
                 PaintedSprig(Modifier.align(Alignment.TopEnd).offset(y = (-16).dp).width(148.dp).height(210.dp))
@@ -108,39 +108,63 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
 }
 
 @Composable
-fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBrowse: () -> Unit, openEntry: (String) -> Unit) {
+fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBrowse: () -> Unit,
+    onPhotoEntry: () -> Unit, onTypedEntry: () -> Unit, openEntry: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val resultsFlow = remember(entries, query) { if (query.isBlank()) entries.observe() else entries.search(query) }
     val results by produceState<List<EntryEntity>?>(null, resultsFlow) { resultsFlow.collect { value = it } }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(8.dp))
-        JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.")
-        Spacer(Modifier.height(20.dp))
-        OutlinedTextField(query, { query = it }, leadingIcon = { Text("⌕", fontSize = 25.sp, color = MutedInk) },
-            placeholder = { Text("Search your pages", color = MutedInk) }, singleLine = true,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = PaperCard, unfocusedContainerColor = PaperCard,
-                focusedBorderColor = Sage, unfocusedBorderColor = SoftLine))
-        Spacer(Modifier.height(12.dp))
-        JournalPrimaryButton(onClick = onDateBrowse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text("Browse by date", style = MaterialTheme.typography.titleMedium, color = PaperCard)
-            Spacer(Modifier.weight(1f))
-            JournalArrowIcon()
-        }
-        Spacer(Modifier.height(22.dp))
-        when {
-            results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            results!!.isEmpty() -> PaperCardSurface(Modifier.fillMaxWidth()) {
-                Text(if (query.isBlank()) "No entries yet" else "No matching entries", style = MaterialTheme.typography.titleMedium)
-                Text(if (query.isBlank()) "Start with a new entry on Home." else "Try another word or browse by date.", color = MutedInk)
-            }
-            else -> {
-                Text(if (query.isBlank()) "RECENT PAGES" else "SEARCH RESULTS", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp)
+    LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.") }
+        item {
+            Column {
+                Text("NEW ENTRY", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp)
                 Spacer(Modifier.height(10.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                    items(results!!, key = { it.id }) { EntryCard(it, entries, capture, openEntry) }
+                JournalPrimaryButton(onClick = onPhotoEntry, modifier = Modifier.fillMaxWidth().height(62.dp)) {
+                    Text("Take a picture of handwriting", style = MaterialTheme.typography.titleMedium, color = PaperCard)
+                    Spacer(Modifier.weight(1f))
+                    JournalArrowIcon()
+                }
+                Spacer(Modifier.height(10.dp))
+                JournalSoftButton(onClick = onTypedEntry, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                    Text("Type an entry", style = MaterialTheme.typography.titleMedium)
                 }
             }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (query.isBlank()) "RECENT PAGES" else "SEARCH RESULTS",
+                    style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    searchOpen = !searchOpen
+                    if (!searchOpen) query = ""
+                }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text(if (searchOpen) "Close search" else "⌕ Search", color = Sage)
+                }
+                TextButton(onClick = onDateBrowse, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("By date ›", color = Sage)
+                }
+            }
+        }
+        if (searchOpen) item {
+            OutlinedTextField(query, { query = it }, leadingIcon = { Text("⌕", fontSize = 25.sp, color = MutedInk) },
+                placeholder = { Text("Search your pages", color = MutedInk) }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = PaperCard, unfocusedContainerColor = PaperCard,
+                    focusedBorderColor = Sage, unfocusedBorderColor = SoftLine))
+        }
+        when {
+            results == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            results!!.isEmpty() -> item {
+                PaperCardSurface(Modifier.fillMaxWidth()) {
+                    Text(if (query.isBlank()) "No entries yet" else "No matching entries", style = MaterialTheme.typography.titleMedium)
+                    Text(if (query.isBlank()) "Choose a way to start your entry above." else "Try another word or browse by date.", color = MutedInk)
+                }
+            }
+            else -> items(results!!, key = { it.id }) { EntryCard(it, entries, capture, openEntry) }
         }
     }
 }
@@ -189,7 +213,7 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
     val selectedDate = month.atDay(selectedDay)
     val selectedEntries = remember(monthEntries, selectedDate) { monthEntries.filter { it.journalDate == selectedDate.toString() } }
     val markedDays = remember(monthEntries) { monthEntries.map { LocalDate.parse(it.journalDate).dayOfMonth }.toSet() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().fadeScrollEdges().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(8.dp))
         JournalPageHeader("DAYS TO REMEMBER", "Calendar", "Every day holds a story.")
         if (allEntries == null) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -262,7 +286,7 @@ fun NotebooksScreen(organization: OrganizationRepository, openNotebook: (String)
             Text("Your shelf is waiting", style = MaterialTheme.typography.titleLarge)
             Text("Create a notebook and place your saved entries inside.", color = MutedInk)
         }
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fadeScrollEdges(),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(notebooks, key = { it.id }) { notebook ->
                 NotebookCover(notebook, coverColors[notebooks.indexOf(notebook) % coverColors.size], notebooks.indexOf(notebook)) { openNotebook(notebook.id) }
@@ -315,7 +339,7 @@ fun NotebookScreen(id: String, organization: OrganizationRepository, entryReposi
         Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", color = MutedInk)
         Spacer(Modifier.height(18.dp))
         if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) { Text("No pages in this notebook yet.", color = MutedInk) }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(entries, key = { it.id }) { EntryCard(it, entryRepository, capture, openEntry) }
         }
     }

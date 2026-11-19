@@ -125,13 +125,35 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
         PaperCardSurface(Modifier.padding(20.dp)) { Text(loadError ?: "This entry could not be found.") }
         return
     }
+    val photoEntry = pages.isNotEmpty() && body.isBlank()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text("Dear journal,", style = MaterialTheme.typography.headlineLarge)
-        Text("A moment to remember", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
+        Text(if (photoEntry) "Your handwritten pages" else "Dear journal,", style = MaterialTheme.typography.headlineLarge)
+        Text(if (photoEntry) "A moment kept in your own hand" else "A moment to remember",
+            style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
         message?.let { Spacer(Modifier.height(10.dp)); JournalNotice(it, Modifier.fillMaxWidth()) }
         if (saving) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(18.dp))
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (photoEntry) item {
+                LetterEntryForm(
+                    date = entry?.journalDate?.let(LocalDate::parse) ?: LocalDate.now(),
+                    onDateClick = null,
+                    title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
+                    body = body, onBodyChange = { body = it; editSnapshot.set(title to it) },
+                    showBody = false, showAttachmentSection = false
+                ) {}
+            }
+            if (photoEntry) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
+                PaperCardSurface(Modifier.fillMaxWidth()) {
+                    Text("Page ${index + 1} of ${pages.size}", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                    Spacer(Modifier.height(10.dp))
+                    PreviewImage(capture.imageFile(page.imageRef), "Handwritten page ${index + 1}; tap to zoom",
+                        Modifier.fillMaxWidth().height(((page.height.toFloat() / page.width.coerceAtLeast(1)) * 320f).toInt().coerceIn(300, 520).dp)
+                            .clip(RoundedCornerShape(14.dp)).clickable { viewing = index })
+                    Spacer(Modifier.height(8.dp))
+                    JournalSoftButton(onClick = { pageForText = page }) { Text("Type page text") }
+                }
+            }
             if (entry?.coverImageRef != null || coverDrawable(entry?.coverArt) != null) item {
                 PaperCardSurface(Modifier.fillMaxWidth()) {
                     Text("Entry picture", style = MaterialTheme.typography.titleMedium)
@@ -145,12 +167,13 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
                     }
                 }
             }
-            item {
+            if (!photoEntry) item {
                 LetterEntryForm(
                     date = entry?.journalDate?.let(LocalDate::parse) ?: LocalDate.now(),
                     onDateClick = null,
                     title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
-                    body = body, onBodyChange = { body = it; editSnapshot.set(title to it) }
+                    body = body, onBodyChange = { body = it; editSnapshot.set(title to it) },
+                    showBody = true
                 ) {
                     Text("KEPT WITH THIS ENTRY", style = MaterialTheme.typography.labelSmall,
                         color = MutedInk, letterSpacing = 1.3.sp)
@@ -172,8 +195,8 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
                     }
                 }
             }
-            if (pages.isNotEmpty()) item { Text("Paper pages", style = MaterialTheme.typography.titleMedium) }
-            itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
+            if (pages.isNotEmpty() && !photoEntry) item { Text("Paper pages", style = MaterialTheme.typography.titleMedium) }
+            if (!photoEntry) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
                 PaperCardSurface(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().clickable { viewing = index }) {
                         PreviewImage(capture.imageFile(page.thumbnailRef), "Page ${index + 1} thumbnail",

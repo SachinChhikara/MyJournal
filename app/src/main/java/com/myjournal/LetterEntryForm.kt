@@ -25,6 +25,8 @@ internal fun LetterEntryForm(
     onTitleChange: (String) -> Unit,
     body: String,
     onBodyChange: (String) -> Unit,
+    showBody: Boolean = true,
+    showAttachmentSection: Boolean = true,
     attachmentActions: @Composable ColumnScope.() -> Unit
 ) {
     PaperCardSurface(Modifier.fillMaxWidth()) {
@@ -46,14 +48,18 @@ internal fun LetterEntryForm(
             Modifier.fillMaxWidth().heightIn(min = 48.dp))
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = SoftLine)
-        Spacer(Modifier.height(18.dp))
-        LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
-            TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
-            Modifier.fillMaxWidth().heightIn(min = 260.dp))
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = SoftLine)
-        Spacer(Modifier.height(18.dp))
-        attachmentActions()
+        if (showBody) {
+            Spacer(Modifier.height(18.dp))
+            LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
+                TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
+                Modifier.fillMaxWidth().heightIn(min = 260.dp))
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = SoftLine)
+        }
+        if (showAttachmentSection) {
+            Spacer(Modifier.height(18.dp))
+            attachmentActions()
+        }
     }
 }
 
