@@ -22,7 +22,7 @@ Open in IntelliJ IDEA with its Android plugins or Android Studio to run on an AP
 
 Settings lets users opt into an app lock backed by the device screen lock and choose independent daily journal and daily gratitude reminder times. The app suggests a morning or evening gratitude reflection. The lock applies when reopening after the selected timeout. Reminders use local alarms and may be delayed by Android battery management.
 
-Settings also exports journal entries, saved page text, and gratitude notes as a combined Markdown file or as a ZIP containing separate Markdown files. The per-entry ZIP uses one file per entry plus `gratitude.md`. Photos are omitted. Exports are plaintext and saved to a location chosen with Android's document picker.
+Settings also exports journal entries, saved page text, and gratitude notes as a combined Markdown file or as a ZIP containing separate Markdown files. The per-entry ZIP uses one file per entry plus `gratitude.md`. An Include photos switch packages edited page images and saved cover previews in the ZIP with relative Markdown links. Exports are plaintext and saved to a location chosen with Android's document picker.
 Export progress and completion are shown in Settings. If notification permission is granted, Android also shows an export progress notification followed by a completion or failure notification.
 
 `JournalDatabase` uses Room schema version 3 with explicit migrations from versions 1 and 2. `EntryRepository`, `OrganizationRepository`, and `ReflectionRepository` isolate persistence. `SettingsRepository` owns one DataStore. Android instrumentation tests cover data ordering, associations, foreign keys, image capture, and on-disk reopening. Schema exports are configured under `app/schemas` when KSP builds.

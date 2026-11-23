@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportFormat) -> Unit, exportStatus: String?) {
+fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportFormat, Boolean) -> Unit, exportStatus: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by produceState<JournalSettings?>(initialValue = null, key1 = repository) {
@@ -33,6 +33,7 @@ fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportForm
     }
     var message by remember { mutableStateOf<String?>(null) }
     var exportFormat by remember { mutableStateOf(MarkdownExportFormat.COMBINED) }
+    var includePhotos by remember { mutableStateOf(false) }
     var requestingGratitude by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch {
@@ -112,14 +113,21 @@ fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportForm
                     Text(format.label, modifier = Modifier.padding(start = 8.dp))
                 }
             }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Switch(checked = includePhotos, onCheckedChange = { includePhotos = it })
+                Text("Include photos", modifier = Modifier.padding(start = 12.dp))
+            }
             val preview = when (exportFormat) {
-                MarkdownExportFormat.COMBINED -> "Creates my-journal.md with all entries and gratitude notes."
+                MarkdownExportFormat.COMBINED -> if (includePhotos)
+                    "Creates a ZIP with my-journal.md and linked photos."
+                    else "Creates my-journal.md with all entries and gratitude notes."
                 MarkdownExportFormat.SEPARATE -> "Creates a ZIP with entries.md and gratitude.md."
                 MarkdownExportFormat.PER_ENTRY -> "Creates a ZIP with one Markdown file per entry and gratitude.md."
             }
-            Text(preview, color = MutedInk)
-            Text("Saved page text is included. Photos are not included. The export is unencrypted, and your chosen location may sync it to the cloud.", color = MutedInk)
-            JournalPrimaryButton(onClick = { onExport(exportFormat) }, enabled = exportStatus != "Exporting…") {
+            Text(preview + if (includePhotos && exportFormat != MarkdownExportFormat.COMBINED) " Linked photos are included." else "", color = MutedInk)
+            Text(if (includePhotos) "Edited page photos and saved cover previews are included. Keep the ZIP contents together so links work. The export is unencrypted, and your chosen location may sync it to the cloud."
+                else "Saved page text is included. Photos are not included. The export is unencrypted, and your chosen location may sync it to the cloud.", color = MutedInk)
+            JournalPrimaryButton(onClick = { onExport(exportFormat, includePhotos) }, enabled = exportStatus != "Exporting…") {
                 Text(if (exportStatus == "Exporting…") "Exporting…" else "Save export")
             }
         }

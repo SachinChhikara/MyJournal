@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import java.io.OutputStream
+import java.io.InputStream
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -23,14 +24,18 @@ data class ExportEntry(
     val body: String,
     val notebook: String?,
     val tags: List<String>,
-    val pageTexts: List<String>
+    val coverPhotoRef: String?,
+    val pages: List<ExportPage>
 )
+
+data class ExportPage(val text: String, val photoRef: String)
 
 data class ExportGratitude(val date: String, val text: String)
 
 data class ExportSnapshot(val entries: List<ExportEntry>, val gratitude: List<ExportGratitude>)
 
-class MarkdownExportRepository(private val context: Context, private val db: JournalDatabase) {
+class MarkdownExportRepository(private val context: Context, private val db: JournalDatabase,
+    private val capture: CaptureRepository) {
     private suspend fun snapshot(): ExportSnapshot = db.withTransaction {
         val notebooks = db.organization().exportNotebooks().associateBy { it.id }
         val entries = db.entries().exportAll().map { entry ->
@@ -38,22 +43,57 @@ class MarkdownExportRepository(private val context: Context, private val db: Jou
                 entry.id, entry.journalDate, entry.title, entry.body,
                 entry.notebookId?.let { notebooks[it]?.name },
                 db.organization().tagsForEntry(entry.id).map { it.displayName },
-                db.pages().forEntry(entry.id).map { page -> db.ocr().get(page.id)?.text.orEmpty() }
+                entry.coverImageRef,
+                db.pages().forEntry(entry.id).map { page ->
+                    ExportPage(db.ocr().get(page.id)?.text.orEmpty(), page.imageRef)
+                }
             )
         }
         val gratitude = db.gratitude().exportAll().map { ExportGratitude(it.noteDate, it.text) }
         ExportSnapshot(entries, gratitude)
     }
 
-    suspend fun export(uri: Uri, format: MarkdownExportFormat) = withContext(Dispatchers.IO) {
+    suspend fun export(uri: Uri, format: MarkdownExportFormat, includePhotos: Boolean) = withContext(Dispatchers.IO) {
         val data = snapshot()
+        if (includePhotos) data.entries.forEach { entry ->
+            (listOfNotNull(entry.coverPhotoRef) + entry.pages.map { it.photoRef }).forEach { ref ->
+                require(capture.imageFile(ref).isFile) { "A saved photo is missing" }
+            }
+        }
         val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("Could not open the selected file")
-        stream.use { output -> MarkdownExportWriter.write(data, format, output) }
+        stream.use { output ->
+            MarkdownExportWriter.write(data, format, output, includePhotos) { ref -> capture.imageFile(ref).inputStream() }
+        }
     }
 }
 
 object MarkdownExportWriter {
-    fun write(data: ExportSnapshot, format: MarkdownExportFormat, output: OutputStream) {
+    fun write(data: ExportSnapshot, format: MarkdownExportFormat, output: OutputStream,
+        includePhotos: Boolean = false, photoSource: (String) -> InputStream = { error("Photo source missing") }) {
+        if (includePhotos) {
+            ZipOutputStream(output).use { zip ->
+                when (format) {
+                    MarkdownExportFormat.COMBINED -> zip.writeMarkdown("my-journal.md", combined(data, includePhotos = true))
+                    MarkdownExportFormat.SEPARATE -> {
+                        zip.writeMarkdown("entries.md", entries(data.entries, includePhotos = true))
+                        zip.writeMarkdown("gratitude.md", gratitude(data.gratitude))
+                    }
+                    MarkdownExportFormat.PER_ENTRY -> {
+                        data.entries.forEach { entry ->
+                            zip.writeMarkdown("entries/${entryFileName(entry)}", entryMarkdown(entry, includePhotos = true, photoPrefix = "../photos/"))
+                        }
+                        zip.writeMarkdown("gratitude.md", gratitude(data.gratitude))
+                    }
+                }
+                val added = mutableSetOf<String>()
+                data.entries.forEach { entry ->
+                    (listOfNotNull(entry.coverPhotoRef) + entry.pages.map { it.photoRef }).forEach { ref ->
+                        if (added.add(ref)) zip.writePhoto(ref, photoSource)
+                    }
+                }
+            }
+            return
+        }
         when (format) {
             MarkdownExportFormat.COMBINED -> output.write(combined(data).toByteArray(Charsets.UTF_8))
             MarkdownExportFormat.SEPARATE -> ZipOutputStream(output).use { zip ->
@@ -69,17 +109,17 @@ object MarkdownExportWriter {
         }
     }
 
-    fun combined(data: ExportSnapshot): String = buildString {
+    fun combined(data: ExportSnapshot, includePhotos: Boolean = false): String = buildString {
         append("# My Journal\n\n")
-        append(entries(data.entries))
+        append(entries(data.entries, includePhotos))
         append("\n")
         append(gratitude(data.gratitude))
     }
 
-    fun entries(items: List<ExportEntry>): String = buildString {
+    fun entries(items: List<ExportEntry>, includePhotos: Boolean = false): String = buildString {
         append("# Journal entries\n\n")
         if (items.isEmpty()) append("No journal entries.\n")
-        else items.forEach { append(entryMarkdown(it, headingLevel = 2)); append("\n") }
+        else items.forEach { append(entryMarkdown(it, headingLevel = 2, includePhotos = includePhotos)); append("\n") }
     }
 
     fun gratitude(items: List<ExportGratitude>): String = buildString {
@@ -91,16 +131,23 @@ object MarkdownExportWriter {
         }
     }
 
-    fun entryMarkdown(entry: ExportEntry, headingLevel: Int = 1): String = buildString {
+    fun entryMarkdown(entry: ExportEntry, headingLevel: Int = 1,
+        includePhotos: Boolean = false, photoPrefix: String = "photos/"): String = buildString {
         append("#".repeat(headingLevel)).append(" ").append(entry.date)
         append(" — ").append(escapeInline(entry.title?.takeIf { it.isNotBlank() } ?: "Untitled"))
         append("\n\n")
         entry.notebook?.let { append("Notebook: ").append(escapeInline(it)).append("\n\n") }
         if (entry.tags.isNotEmpty()) append("Tags: ").append(entry.tags.joinToString(", ") { escapeInline(it) }).append("\n\n")
+        if (includePhotos && entry.coverPhotoRef != null)
+            append("![Cover photo](").append(photoPrefix).append(entry.coverPhotoRef).append(")\n\n")
         if (entry.body.isNotBlank()) append(entry.body.trim()).append("\n\n")
-        entry.pageTexts.forEachIndexed { index, text ->
+        entry.pages.forEachIndexed { index, page ->
             append("#".repeat(headingLevel + 1)).append(" Page ").append(index + 1).append("\n\n")
-            append(if (text.isBlank()) "Photo page; no saved text. Photos are not included in this export." else text.trim())
+            if (includePhotos) append("![Journal page ").append(index + 1).append("](")
+                .append(photoPrefix).append(page.photoRef).append(")\n\n")
+            append(if (page.text.isBlank()) {
+                if (includePhotos) "No saved page text." else "Photo page; no saved text. Photos are not included in this export."
+            } else page.text.trim())
             append("\n\n")
         }
     }
@@ -118,6 +165,13 @@ object MarkdownExportWriter {
     private fun ZipOutputStream.writeMarkdown(name: String, content: String) {
         putNextEntry(ZipEntry(name))
         write(content.toByteArray(Charsets.UTF_8))
+        closeEntry()
+    }
+
+    private fun ZipOutputStream.writePhoto(ref: String, source: (String) -> InputStream) {
+        require(Regex("[0-9a-f-]{36}-(image|thumb)\\.jpg").matches(ref))
+        putNextEntry(ZipEntry("photos/$ref"))
+        source(ref).use { it.copyTo(this) }
         closeEntry()
     }
 }

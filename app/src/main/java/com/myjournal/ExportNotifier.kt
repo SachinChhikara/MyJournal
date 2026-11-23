@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.myjournal.data.MarkdownExportFormat
 
 private const val EXPORT_CHANNEL = "data_exports"
 private const val EXPORT_NOTIFICATION_ID = 3
@@ -34,11 +33,11 @@ object ExportNotifier {
                 .build())
     }
 
-    fun complete(context: Context, uri: Uri, format: MarkdownExportFormat) {
+    fun complete(context: Context, uri: Uri, fallbackName: String) {
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        }.getOrNull() ?: format.fileName
+        }.getOrNull() ?: fallbackName
         manager(context)?.notify(EXPORT_NOTIFICATION_ID,
             NotificationCompat.Builder(context, EXPORT_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_save)

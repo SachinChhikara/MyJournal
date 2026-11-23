@@ -11,9 +11,11 @@ class MarkdownExportWriterTest {
     private val sample = ExportSnapshot(
         entries = listOf(
             ExportEntry("11111111-1111-1111-1111-111111111111", "2026-11-21", "A good day", "Journal body",
-                "Personal", listOf("Home"), listOf("Text from page one", "")),
+                "Personal", listOf("Home"), "11111111-1111-1111-1111-111111111111-thumb.jpg",
+                listOf(ExportPage("Text from page one", "11111111-1111-1111-1111-111111111111-image.jpg"),
+                    ExportPage("", "33333333-3333-3333-3333-333333333333-image.jpg"))),
             ExportEntry("22222222-2222-2222-2222-222222222222", "2026-11-21", "A good day", "Second body",
-                null, emptyList(), emptyList())
+                null, emptyList(), null, emptyList())
         ),
         gratitude = listOf(ExportGratitude("2026-11-21", "A kind friend"))
     )
@@ -42,9 +44,26 @@ class MarkdownExportWriterTest {
         assertTrue(files.getValue("gratitude.md").contains("A kind friend"))
     }
 
-    private fun zipFiles(format: MarkdownExportFormat): Map<String, String> {
+    @Test fun photosAreLinkedAndPackedForEachLayout() {
+        for (format in MarkdownExportFormat.entries) {
+            val files = zipFiles(format, includePhotos = true)
+            val markdown = files.filterKeys { it.endsWith(".md") }.values.joinToString("\n")
+            assertTrue(markdown.contains("11111111-1111-1111-1111-111111111111-image.jpg"))
+            assertTrue(markdown.contains("11111111-1111-1111-1111-111111111111-thumb.jpg"))
+            assertTrue(files.containsKey("photos/11111111-1111-1111-1111-111111111111-image.jpg"))
+            assertTrue(files.containsKey("photos/11111111-1111-1111-1111-111111111111-thumb.jpg"))
+            assertEquals("photo:11111111-1111-1111-1111-111111111111-image.jpg",
+                files.getValue("photos/11111111-1111-1111-1111-111111111111-image.jpg"))
+            if (format == MarkdownExportFormat.PER_ENTRY) assertTrue(markdown.contains("../photos/"))
+            else assertTrue(markdown.contains("photos/"))
+        }
+    }
+
+    private fun zipFiles(format: MarkdownExportFormat, includePhotos: Boolean = false): Map<String, String> {
         val output = ByteArrayOutputStream()
-        MarkdownExportWriter.write(sample, format, output)
+        MarkdownExportWriter.write(sample, format, output, includePhotos) { ref ->
+            ByteArrayInputStream("photo:$ref".toByteArray(Charsets.UTF_8))
+        }
         val result = linkedMapOf<String, String>()
         ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
             while (true) {

@@ -39,13 +39,15 @@ class MainActivity : ComponentActivity() {
     private val exportStatus = mutableStateOf<String?>(null)
     private var markdownExport: MarkdownExportRepository? = null
     private var pendingExportFormat = MarkdownExportFormat.COMBINED
+    private var pendingIncludePhotos = false
     private var selectedExportUri: Uri? = null
     private val createMarkdown = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri -> saveExport(uri) }
     private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> saveExport(uri) }
     private val exportPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { launchExportDocument() }
 
-    private fun requestExport(format: MarkdownExportFormat) {
+    private fun requestExport(format: MarkdownExportFormat, includePhotos: Boolean) {
         pendingExportFormat = format
+        pendingIncludePhotos = includePhotos
         exportStatus.value = null
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -54,8 +56,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchExportDocument() {
-        if (pendingExportFormat == MarkdownExportFormat.COMBINED) createMarkdown.launch(pendingExportFormat.fileName)
-        else createZip.launch(pendingExportFormat.fileName)
+        if (pendingExportFormat == MarkdownExportFormat.COMBINED && !pendingIncludePhotos)
+            createMarkdown.launch(pendingExportFormat.fileName)
+        else createZip.launch(if (pendingIncludePhotos) "my-journal-with-photos.zip" else pendingExportFormat.fileName)
     }
 
     private fun saveExport(uri: Uri?) {
@@ -69,13 +72,15 @@ class MainActivity : ComponentActivity() {
         selectedExportUri = null
         val repository = markdownExport ?: return
         val format = pendingExportFormat
+        val includePhotos = pendingIncludePhotos
         exportStatus.value = "Exporting…"
         runCatching { ExportNotifier.progress(this) }
         lifecycleScope.launch {
             try {
-                repository.export(uri, format)
+                repository.export(uri, format, includePhotos)
                 exportStatus.value = "Export saved."
-                runCatching { ExportNotifier.complete(this@MainActivity, uri, format) }
+                runCatching { ExportNotifier.complete(this@MainActivity, uri,
+                    if (includePhotos) "my-journal-with-photos.zip" else format.fileName) }
             } catch (error: Exception) {
                 exportStatus.value = "Could not save export: ${error.message ?: "Unknown error"}"
                 runCatching { ExportNotifier.failure(this@MainActivity) }
@@ -128,6 +133,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pending_export_format", pendingExportFormat.name)
+        outState.putBoolean("pending_include_photos", pendingIncludePhotos)
         selectedExportUri?.let { outState.putString("selected_export_uri", it.toString()) }
         super.onSaveInstanceState(outState)
     }
@@ -137,6 +143,7 @@ class MainActivity : ComponentActivity() {
         pendingExportFormat = savedInstanceState?.getString("pending_export_format")
             ?.let { runCatching { MarkdownExportFormat.valueOf(it) }.getOrNull() }
             ?: MarkdownExportFormat.COMBINED
+        pendingIncludePhotos = savedInstanceState?.getBoolean("pending_include_photos") ?: false
         selectedExportUri = savedInstanceState?.getString("selected_export_uri")?.let(Uri::parse)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -154,7 +161,7 @@ class MainActivity : ComponentActivity() {
         val drafts = DraftRepository(applicationContext)
         val pageText = PageTextRepository(db)
         val gratitude = GratitudeRepository(db)
-        markdownExport = MarkdownExportRepository(applicationContext, db)
+        markdownExport = MarkdownExportRepository(applicationContext, db, capture)
         lifecycleScope.launch {
             try {
                 val unfinished = drafts.loadNew()
@@ -192,7 +199,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
     drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository,
-    onExport: (MarkdownExportFormat) -> Unit, exportStatus: String?,
+    onExport: (MarkdownExportFormat, Boolean) -> Unit, exportStatus: String?,
     startDestination: String = "home") {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
