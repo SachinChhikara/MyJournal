@@ -19,14 +19,13 @@ import androidx.core.content.ContextCompat
 import com.myjournal.data.SettingsRepository
 import com.myjournal.data.JournalSettings
 import com.myjournal.data.MarkdownExportFormat
-import com.myjournal.data.MarkdownExportRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import java.time.format.DateTimeFormatter
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(repository: SettingsRepository, markdownExport: MarkdownExportRepository) {
+fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportFormat) -> Unit, exportStatus: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by produceState<JournalSettings?>(initialValue = null, key1 = repository) {
@@ -34,22 +33,6 @@ fun SettingsScreen(repository: SettingsRepository, markdownExport: MarkdownExpor
     }
     var message by remember { mutableStateOf<String?>(null) }
     var exportFormat by remember { mutableStateOf(MarkdownExportFormat.COMBINED) }
-    var pendingExportFormat by remember { mutableStateOf(MarkdownExportFormat.COMBINED) }
-    var exporting by remember { mutableStateOf(false) }
-    fun saveExport(uri: android.net.Uri?) {
-        if (uri == null) return
-        exporting = true
-        scope.launch {
-            try {
-                markdownExport.export(uri, pendingExportFormat)
-                message = "Export saved."
-            } catch (error: Exception) {
-                message = "Could not save export: ${error.message ?: "Unknown error"}"
-            } finally { exporting = false }
-        }
-    }
-    val createMarkdown = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { saveExport(it) }
-    val createZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { saveExport(it) }
     var requestingGratitude by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch {
@@ -136,12 +119,11 @@ fun SettingsScreen(repository: SettingsRepository, markdownExport: MarkdownExpor
             }
             Text(preview, color = MutedInk)
             Text("Saved page text is included. Photos are not included. The export is unencrypted, and your chosen location may sync it to the cloud.", color = MutedInk)
-            JournalPrimaryButton(onClick = {
-                pendingExportFormat = exportFormat
-                if (exportFormat == MarkdownExportFormat.COMBINED) createMarkdown.launch(exportFormat.fileName)
-                else createZip.launch(exportFormat.fileName)
-            }, enabled = !exporting) { Text(if (exporting) "Exporting…" else "Save export") }
+            JournalPrimaryButton(onClick = { onExport(exportFormat) }, enabled = exportStatus != "Exporting…") {
+                Text(if (exportStatus == "Exporting…") "Exporting…" else "Save export")
+            }
         }
         message?.let { JournalNotice(it) }
+        exportStatus?.let { JournalNotice(it) }
     }
 }

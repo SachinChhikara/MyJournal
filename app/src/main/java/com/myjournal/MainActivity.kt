@@ -1,5 +1,8 @@
 package com.myjournal
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.app.KeyguardManager
 import android.view.WindowManager
@@ -26,18 +29,66 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.room.Room
 import androidx.lifecycle.lifecycleScope
+import androidx.core.content.ContextCompat
 import com.myjournal.data.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
     private val unlocked = mutableStateOf(false)
+    private val exportStatus = mutableStateOf<String?>(null)
+    private var markdownExport: MarkdownExportRepository? = null
+    private var pendingExportFormat = MarkdownExportFormat.COMBINED
+    private var selectedExportUri: Uri? = null
+    private val createMarkdown = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri -> saveExport(uri) }
+    private val createZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> saveExport(uri) }
+    private val exportPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { launchExportDocument() }
+
+    private fun requestExport(format: MarkdownExportFormat) {
+        pendingExportFormat = format
+        exportStatus.value = null
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            exportPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else launchExportDocument()
+    }
+
+    private fun launchExportDocument() {
+        if (pendingExportFormat == MarkdownExportFormat.COMBINED) createMarkdown.launch(pendingExportFormat.fileName)
+        else createZip.launch(pendingExportFormat.fileName)
+    }
+
+    private fun saveExport(uri: Uri?) {
+        if (uri == null) return
+        selectedExportUri = uri
+        if (unlocked.value) writeExport()
+    }
+
+    private fun writeExport() {
+        val uri = selectedExportUri ?: return
+        selectedExportUri = null
+        val repository = markdownExport ?: return
+        val format = pendingExportFormat
+        exportStatus.value = "Exporting…"
+        runCatching { ExportNotifier.progress(this) }
+        lifecycleScope.launch {
+            try {
+                repository.export(uri, format)
+                exportStatus.value = "Export saved."
+                runCatching { ExportNotifier.complete(this@MainActivity, uri, format) }
+            } catch (error: Exception) {
+                exportStatus.value = "Could not save export: ${error.message ?: "Unknown error"}"
+                runCatching { ExportNotifier.failure(this@MainActivity) }
+            }
+        }
+    }
     private var wasUnlocked = false
     private var leftAt = 0L
     private var authenticating = false
     private val unlockLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         authenticating = false
         unlocked.value = result.resultCode == RESULT_OK
+        if (unlocked.value) writeExport()
     }
 
     private fun requestUnlock() {
@@ -57,7 +108,10 @@ class MainActivity : ComponentActivity() {
             if (settings.appLockEnabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             val withinTimeout = leftAt != 0L && System.currentTimeMillis() - leftAt < settings.lockTimeoutMinutes * 60_000L
-            if (!settings.appLockEnabled || (wasUnlocked && withinTimeout)) unlocked.value = true
+            if (!settings.appLockEnabled || (wasUnlocked && withinTimeout)) {
+                unlocked.value = true
+                writeExport()
+            }
             else {
                 unlocked.value = false
                 requestUnlock()
@@ -72,8 +126,18 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pending_export_format", pendingExportFormat.name)
+        selectedExportUri?.let { outState.putString("selected_export_uri", it.toString()) }
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingExportFormat = savedInstanceState?.getString("pending_export_format")
+            ?.let { runCatching { MarkdownExportFormat.valueOf(it) }.getOrNull() }
+            ?: MarkdownExportFormat.COMBINED
+        selectedExportUri = savedInstanceState?.getString("selected_export_uri")?.let(Uri::parse)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
@@ -90,14 +154,15 @@ class MainActivity : ComponentActivity() {
         val drafts = DraftRepository(applicationContext)
         val pageText = PageTextRepository(db)
         val gratitude = GratitudeRepository(db)
-        val markdownExport = MarkdownExportRepository(applicationContext, db)
+        markdownExport = MarkdownExportRepository(applicationContext, db)
         lifecycleScope.launch {
             try {
                 val unfinished = drafts.loadNew()
                 val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
                 setContent {
-                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude, markdownExport,
+                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude,
+                        onExport = ::requestExport, exportStatus = exportStatus.value,
                         if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home")
                     else JournalTheme {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -127,7 +192,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
     drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository,
-    markdownExport: MarkdownExportRepository,
+    onExport: (MarkdownExportFormat) -> Unit, exportStatus: String?,
     startDestination: String = "home") {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
@@ -197,7 +262,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 composable("capture") { CaptureScreen(capture, entries, organization, drafts) { id -> nav.navigate("entry/$id") { popUpTo("home") } } }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("gratitude") { GratitudeScreen(gratitude) }
-                composable("settings") { SettingsScreen(settingsRepository, markdownExport) }
+                composable("settings") { SettingsScreen(settingsRepository, onExport, exportStatus) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
                     EntryDetail(id, entries, organization, capture, drafts, pageText)
