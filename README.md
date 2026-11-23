@@ -20,7 +20,7 @@ On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`.
 
 Open in IntelliJ IDEA with its Android plugins or Android Studio to run on an API 26+ emulator. On this workstation, the SDK and JDK 17 are under `.tooling/` and `local.properties` points to the SDK; both are ignored by Git. Home starts a typed or photographed entry; Entries searches saved titles, writing, and manually typed page text. Calendar browses by date. Daily reminders request notification permission on Android 13 and newer.
 
-Settings lets users opt into an app lock backed by the device screen lock and choose independent daily journal and evening gratitude reminder times. The lock applies when reopening after the selected timeout. Reminders use local alarms and may be delayed by Android battery management.
+Settings lets users opt into an app lock backed by the device screen lock and choose independent daily journal and daily gratitude reminder times. The app suggests a morning or evening gratitude reflection. The lock applies when reopening after the selected timeout. Reminders use local alarms and may be delayed by Android battery management.
 
 `JournalDatabase` uses Room schema version 3 with explicit migrations from versions 1 and 2. `EntryRepository`, `OrganizationRepository`, and `ReflectionRepository` isolate persistence. `SettingsRepository` owns one DataStore. Android instrumentation tests cover data ordering, associations, foreign keys, image capture, and on-disk reopening. Schema exports are configured under `app/schemas` when KSP builds.
 

@@ -84,8 +84,8 @@ fun SettingsScreen(repository: SettingsRepository) {
             }
         }
         PaperCardSurface(Modifier.fillMaxWidth()) {
-            Text("Evening gratitude", style = MaterialTheme.typography.titleLarge)
-            Text("Reflect on what you are grateful for at the end of the day.", color = MutedInk)
+            Text("Daily gratitude", style = MaterialTheme.typography.titleLarge)
+            Text("Take a moment to reflect in the morning or evening.", color = MutedInk)
             Switch(checked = current.gratitudeReminderEnabled, onCheckedChange = { enabled ->
                 if (!enabled) scope.launch { repository.setGratitudeReminder(false) }
                 else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
