@@ -1,6 +1,9 @@
 package com.myjournal
 
 import android.os.Bundle
+import android.app.KeyguardManager
+import android.view.WindowManager
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -25,8 +28,50 @@ import androidx.room.Room
 import androidx.lifecycle.lifecycleScope
 import com.myjournal.data.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
+    private val unlocked = mutableStateOf(false)
+    private var wasUnlocked = false
+    private var leftAt = 0L
+    private var authenticating = false
+    private val unlockLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        authenticating = false
+        unlocked.value = result.resultCode == RESULT_OK
+    }
+
+    private fun requestUnlock() {
+        if (authenticating) return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        val intent = keyguard.createConfirmDeviceCredentialIntent("Unlock My Journal", "Confirm your screen lock to continue")
+        if (intent != null) {
+            authenticating = true
+            unlockLauncher.launch(intent)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            val settings = SettingsRepository(applicationContext).settings.first()
+            if (settings.appLockEnabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            val withinTimeout = leftAt != 0L && System.currentTimeMillis() - leftAt < settings.lockTimeoutMinutes * 60_000L
+            if (!settings.appLockEnabled || (wasUnlocked && withinTimeout)) unlocked.value = true
+            else {
+                unlocked.value = false
+                requestUnlock()
+            }
+        }
+    }
+
+    override fun onStop() {
+        wasUnlocked = unlocked.value
+        unlocked.value = false
+        leftAt = System.currentTimeMillis()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -50,7 +95,17 @@ class MainActivity : ComponentActivity() {
                 val unfinished = drafts.loadNew()
                 val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
-                setContent { JournalApp(entries, organization, capture, drafts, pageText, gratitude) }
+                setContent {
+                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude)
+                    else JournalTheme {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            PaperCardSurface(Modifier.padding(24.dp)) {
+                                Text("Journal locked", style = MaterialTheme.typography.titleLarge)
+                                TextButton(onClick = ::requestUnlock) { Text("Unlock") }
+                            }
+                        }
+                    }
+                }
             } catch (error: Exception) {
                 setContent {
                     JournalTheme {
@@ -73,6 +128,8 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settingsRepository = remember { SettingsRepository(context.applicationContext) }
     JournalTheme {
         Box(Modifier.fillMaxSize()) {
         PaperTexture(Modifier.matchParentSize())
@@ -84,7 +141,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                     PaperTexture(Modifier.matchParentSize())
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks") {
+                        if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks" || currentRoute == "settings") {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
                         Surface(color = Blush, shape = CircleShape) {
@@ -94,6 +151,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                         Spacer(Modifier.weight(1f))
                         if (currentRoute in listOf("home", "entries", "calendar", "gratitude")) {
                             TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk) }
+                            TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk) }
                         }
                     }
                     }
@@ -135,6 +193,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 composable("capture") { CaptureScreen(capture, entries, organization, drafts) { id -> nav.navigate("entry/$id") { popUpTo("home") } } }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("gratitude") { GratitudeScreen(gratitude) }
+                composable("settings") { SettingsScreen(settingsRepository) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
                     EntryDetail(id, entries, organization, capture, drafts, pageText)

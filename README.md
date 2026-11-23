@@ -18,7 +18,9 @@ Install JDK 17 and Android SDK platform 36. The repository includes the Gradle 8
 On Windows PowerShell use `.\gradlew.bat` in place of `./gradlew`.
 `connectedDebugAndroidTest` requires a running Android emulator or a USB-connected phone with USB debugging enabled. Check availability with `adb devices`; an empty list means the device tests cannot run yet.
 
-Open in IntelliJ IDEA with its Android plugins or Android Studio to run on an API 26+ emulator. On this workstation, the SDK and JDK 17 are under `.tooling/` and `local.properties` points to the SDK; both are ignored by Git. Home starts a typed or photographed entry; Entries searches saved titles, writing, and manually typed page text. Calendar browses by date. The app requests no permissions.
+Open in IntelliJ IDEA with its Android plugins or Android Studio to run on an API 26+ emulator. On this workstation, the SDK and JDK 17 are under `.tooling/` and `local.properties` points to the SDK; both are ignored by Git. Home starts a typed or photographed entry; Entries searches saved titles, writing, and manually typed page text. Calendar browses by date. Daily reminders request notification permission on Android 13 and newer.
+
+Settings lets users opt into an app lock backed by the device screen lock and choose a daily journal reminder time. The lock applies when reopening after the selected timeout. Reminders use local alarms and may be delayed by Android battery management.
 
 `JournalDatabase` uses Room schema version 3 with explicit migrations from versions 1 and 2. `EntryRepository`, `OrganizationRepository`, and `ReflectionRepository` isolate persistence. `SettingsRepository` owns one DataStore. Android instrumentation tests cover data ordering, associations, foreign keys, image capture, and on-disk reopening. Schema exports are configured under `app/schemas` when KSP builds.
 
