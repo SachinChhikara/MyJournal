@@ -18,19 +18,38 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.myjournal.data.SettingsRepository
 import com.myjournal.data.JournalSettings
+import com.myjournal.data.MarkdownExportFormat
+import com.myjournal.data.MarkdownExportRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import java.time.format.DateTimeFormatter
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(repository: SettingsRepository) {
+fun SettingsScreen(repository: SettingsRepository, markdownExport: MarkdownExportRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by produceState<JournalSettings?>(initialValue = null, key1 = repository) {
         repository.settings.collect { value = it }
     }
     var message by remember { mutableStateOf<String?>(null) }
+    var exportFormat by remember { mutableStateOf(MarkdownExportFormat.COMBINED) }
+    var pendingExportFormat by remember { mutableStateOf(MarkdownExportFormat.COMBINED) }
+    var exporting by remember { mutableStateOf(false) }
+    fun saveExport(uri: android.net.Uri?) {
+        if (uri == null) return
+        exporting = true
+        scope.launch {
+            try {
+                markdownExport.export(uri, pendingExportFormat)
+                message = "Export saved."
+            } catch (error: Exception) {
+                message = "Could not save export: ${error.message ?: "Unknown error"}"
+            } finally { exporting = false }
+        }
+    }
+    val createMarkdown = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { saveExport(it) }
+    val createZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { saveExport(it) }
     var requestingGratitude by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch {
@@ -100,6 +119,28 @@ fun SettingsScreen(repository: SettingsRepository) {
             }) {
                 Text("Gratitude time: ${LocalTime.of(current.gratitudeHour, current.gratitudeMinute).format(DateTimeFormatter.ofPattern("h:mm a"))}")
             }
+        }
+        PaperCardSurface(Modifier.fillMaxWidth()) {
+            Text("Export data", style = MaterialTheme.typography.titleLarge)
+            Text("Choose how to save your journal and gratitude as Markdown.", color = MutedInk)
+            MarkdownExportFormat.entries.forEach { format ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    RadioButton(selected = exportFormat == format, onClick = { exportFormat = format })
+                    Text(format.label, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+            val preview = when (exportFormat) {
+                MarkdownExportFormat.COMBINED -> "Creates my-journal.md with all entries and gratitude notes."
+                MarkdownExportFormat.SEPARATE -> "Creates a ZIP with entries.md and gratitude.md."
+                MarkdownExportFormat.PER_ENTRY -> "Creates a ZIP with one Markdown file per entry and gratitude.md."
+            }
+            Text(preview, color = MutedInk)
+            Text("Saved page text is included. Photos are not included. The export is unencrypted, and your chosen location may sync it to the cloud.", color = MutedInk)
+            JournalPrimaryButton(onClick = {
+                pendingExportFormat = exportFormat
+                if (exportFormat == MarkdownExportFormat.COMBINED) createMarkdown.launch(exportFormat.fileName)
+                else createZip.launch(exportFormat.fileName)
+            }, enabled = !exporting) { Text(if (exporting) "Exporting…" else "Save export") }
         }
         message?.let { JournalNotice(it) }
     }

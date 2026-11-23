@@ -90,13 +90,14 @@ class MainActivity : ComponentActivity() {
         val drafts = DraftRepository(applicationContext)
         val pageText = PageTextRepository(db)
         val gratitude = GratitudeRepository(db)
+        val markdownExport = MarkdownExportRepository(applicationContext, db)
         lifecycleScope.launch {
             try {
                 val unfinished = drafts.loadNew()
                 val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
                 setContent {
-                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude,
+                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude, markdownExport,
                         if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home")
                     else JournalTheme {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
     drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository,
+    markdownExport: MarkdownExportRepository,
     startDestination: String = "home") {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
@@ -195,7 +197,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 composable("capture") { CaptureScreen(capture, entries, organization, drafts) { id -> nav.navigate("entry/$id") { popUpTo("home") } } }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("gratitude") { GratitudeScreen(gratitude) }
-                composable("settings") { SettingsScreen(settingsRepository) }
+                composable("settings") { SettingsScreen(settingsRepository, markdownExport) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
                     EntryDetail(id, entries, organization, capture, drafts, pageText)
