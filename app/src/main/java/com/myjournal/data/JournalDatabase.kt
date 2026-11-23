@@ -42,6 +42,7 @@ interface GratitudeDao {
     @Insert suspend fun insert(note: GratitudeNoteEntity)
     @Query("UPDATE gratitude_notes SET noteDate = :date, text = :text, updatedAt = :updatedAt WHERE id = :id") suspend fun update(id: String, date: String, text: String, updatedAt: Long): Int
     @Query("DELETE FROM gratitude_notes WHERE id = :id") suspend fun delete(id: String): Int
+    @Query("SELECT * FROM gratitude_notes ORDER BY noteDate, createdAt, id") suspend fun exportAll(): List<GratitudeNoteEntity>
 }
 
 data class EntryWithTags(@Embedded val entry: EntryEntity, @Relation(parentColumn = "id", entityColumn = "id", associateBy = Junction(EntryTagEntity::class, parentColumn = "entryId", entityColumn = "tagId")) val tags: List<TagEntity>)
@@ -51,6 +52,7 @@ interface EntryDao {
     @Insert suspend fun insert(entry: EntryEntity)
     @Update suspend fun update(entry: EntryEntity)
     @Query("SELECT * FROM entries WHERE id = :id") suspend fun get(id: String): EntryEntity?
+    @Query("SELECT * FROM entries WHERE deletedAt IS NULL ORDER BY journalDate, createdAt, id") suspend fun exportAll(): List<EntryEntity>
     @Query("SELECT * FROM entries WHERE deletedAt IS NULL ORDER BY journalDate DESC, createdAt DESC") fun observeAll(): Flow<List<EntryEntity>>
     @Query("SELECT * FROM entries WHERE deletedAt IS NULL AND (instr(lower(coalesce(title, '')), lower(:query)) > 0 OR instr(lower(body), lower(:query)) > 0 OR EXISTS (SELECT 1 FROM page_images p JOIN ocr_pages o ON o.pageId = p.id WHERE p.entryId = entries.id AND instr(lower(o.text), lower(:query)) > 0)) ORDER BY journalDate DESC, createdAt DESC")
     fun search(query: String): Flow<List<EntryEntity>>
@@ -77,6 +79,9 @@ interface OrganizationDao {
     @Insert suspend fun insertTag(tag: TagEntity)
     @Insert suspend fun associate(link: EntryTagEntity)
     @Query("SELECT * FROM notebooks ORDER BY sortOrder, name") fun notebooks(): Flow<List<NotebookEntity>>
+    @Query("SELECT * FROM notebooks") suspend fun exportNotebooks(): List<NotebookEntity>
+    @Query("SELECT t.* FROM tags t JOIN entry_tags et ON et.tagId = t.id WHERE et.entryId = :entryId ORDER BY t.displayName")
+    suspend fun tagsForEntry(entryId: String): List<TagEntity>
     @Query("SELECT * FROM tags ORDER BY nameNormalized") fun tags(): Flow<List<TagEntity>>
     @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC") suspend fun notebookEntries(id: String): List<EntryEntity>
     @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC, createdAt DESC") fun observeNotebookEntries(id: String): Flow<List<EntryEntity>>
