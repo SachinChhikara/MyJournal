@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
                 val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
                 setContent {
-                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude)
+                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude,
+                        if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home")
                     else JournalTheme {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             PaperCardSurface(Modifier.padding(24.dp)) {
@@ -124,7 +125,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
-    drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository) {
+    drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository,
+    startDestination: String = "home") {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
@@ -186,7 +188,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
         ) { insets ->
             Box(Modifier.fillMaxSize().padding(insets)) {
             PaperTexture(Modifier.fillMaxSize())
-            NavHost(navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
+            NavHost(navController = nav, startDestination = startDestination, modifier = Modifier.fillMaxSize()) {
                 composable("home") {
                     HomeScreen(entries, capture, onCapture = { nav.navigate("capture") }, onBrowse = { nav.navigate("entries") }, openEntry = { nav.navigate("entry/$it") })
                 }

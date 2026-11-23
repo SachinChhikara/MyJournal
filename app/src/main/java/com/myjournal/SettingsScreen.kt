@@ -31,13 +31,20 @@ fun SettingsScreen(repository: SettingsRepository) {
         repository.settings.collect { value = it }
     }
     var message by remember { mutableStateOf<String?>(null) }
+    var requestingGratitude by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scope.launch { repository.setDailyReminder(true) }
+        if (granted) scope.launch {
+            if (requestingGratitude) repository.setGratitudeReminder(true)
+            else repository.setDailyReminder(true)
+        }
         else message = "Notifications are disabled. Allow them in Android settings to receive reminders."
     }
     val current = settings ?: return
     LaunchedEffect(current.dailyReminderEnabled, current.reminderHour, current.reminderMinute) {
-        ReminderScheduler.sync(context, current.dailyReminderEnabled, current.reminderHour, current.reminderMinute)
+        ReminderScheduler.syncJournal(context, current.dailyReminderEnabled, current.reminderHour, current.reminderMinute)
+    }
+    LaunchedEffect(current.gratitudeReminderEnabled, current.gratitudeHour, current.gratitudeMinute) {
+        ReminderScheduler.syncGratitude(context, current.gratitudeReminderEnabled, current.gratitudeHour, current.gratitudeMinute)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -62,8 +69,10 @@ fun SettingsScreen(repository: SettingsRepository) {
             Text("A gentle prompt to journal each day.", color = MutedInk)
             Switch(checked = current.dailyReminderEnabled, onCheckedChange = { enabled ->
                 if (!enabled) scope.launch { repository.setDailyReminder(false) }
-                else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestingGratitude = false
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
                 else scope.launch { repository.setDailyReminder(true) }
             })
             TextButton(onClick = {
@@ -72,6 +81,24 @@ fun SettingsScreen(repository: SettingsRepository) {
                 }, current.reminderHour, current.reminderMinute, false).show()
             }) {
                 Text("Reminder time: ${LocalTime.of(current.reminderHour, current.reminderMinute).format(DateTimeFormatter.ofPattern("h:mm a"))}")
+            }
+        }
+        PaperCardSurface(Modifier.fillMaxWidth()) {
+            Text("Evening gratitude", style = MaterialTheme.typography.titleLarge)
+            Text("Reflect on what you are grateful for at the end of the day.", color = MutedInk)
+            Switch(checked = current.gratitudeReminderEnabled, onCheckedChange = { enabled ->
+                if (!enabled) scope.launch { repository.setGratitudeReminder(false) }
+                else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestingGratitude = true
+                    permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else scope.launch { repository.setGratitudeReminder(true) }
+            })
+            TextButton(onClick = {
+                TimePickerDialog(context, { _, hour, minute ->
+                    scope.launch { repository.setGratitudeTime(hour, minute) }
+                }, current.gratitudeHour, current.gratitudeMinute, false).show()
+            }) {
+                Text("Gratitude time: ${LocalTime.of(current.gratitudeHour, current.gratitudeMinute).format(DateTimeFormatter.ofPattern("h:mm a"))}")
             }
         }
         message?.let { JournalNotice(it) }

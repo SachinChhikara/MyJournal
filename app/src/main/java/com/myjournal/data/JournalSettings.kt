@@ -17,7 +17,10 @@ data class JournalSettings(
     val appLockEnabled: Boolean,
     val dailyReminderEnabled: Boolean,
     val reminderHour: Int,
-    val reminderMinute: Int
+    val reminderMinute: Int,
+    val gratitudeReminderEnabled: Boolean,
+    val gratitudeHour: Int,
+    val gratitudeMinute: Int
 )
 
 class SettingsRepository(private val context: Context) {
@@ -28,12 +31,17 @@ class SettingsRepository(private val context: Context) {
     private val reminderKey = booleanPreferencesKey("daily_reminder_enabled")
     private val hourKey = intPreferencesKey("reminder_hour")
     private val minuteKey = intPreferencesKey("reminder_minute")
+    private val gratitudeKey = booleanPreferencesKey("gratitude_reminder_enabled")
+    private val gratitudeHourKey = intPreferencesKey("gratitude_hour")
+    private val gratitudeMinuteKey = intPreferencesKey("gratitude_minute")
     val settings = context.settingsStore.data.map { p ->
         JournalSettings(
             p[weekKey]?.let(DayOfWeek::valueOf) ?: WeekFields.of(Locale.getDefault()).firstDayOfWeek,
             p[timeoutKey] ?: 5, p[ocrKey] ?: false, p[lockKey] ?: false,
             p[reminderKey] ?: false, (p[hourKey] ?: 20).coerceIn(0, 23),
-            (p[minuteKey] ?: 0).coerceIn(0, 59)
+            (p[minuteKey] ?: 0).coerceIn(0, 59),
+            p[gratitudeKey] ?: false, (p[gratitudeHourKey] ?: 21).coerceIn(0, 23),
+            (p[gratitudeMinuteKey] ?: 0).coerceIn(0, 59)
         )
     }
     suspend fun setWeekStart(day: DayOfWeek) { context.settingsStore.edit { it[weekKey] = day.name } }
@@ -44,5 +52,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setReminderTime(hour: Int, minute: Int) {
         require(hour in 0..23 && minute in 0..59)
         context.settingsStore.edit { it[hourKey] = hour; it[minuteKey] = minute }
+    }
+    suspend fun setGratitudeReminder(enabled: Boolean) { context.settingsStore.edit { it[gratitudeKey] = enabled } }
+    suspend fun setGratitudeTime(hour: Int, minute: Int) {
+        require(hour in 0..23 && minute in 0..59)
+        context.settingsStore.edit { it[gratitudeHourKey] = hour; it[gratitudeMinuteKey] = minute }
     }
 }
