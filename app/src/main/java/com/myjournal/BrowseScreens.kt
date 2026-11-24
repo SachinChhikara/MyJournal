@@ -196,7 +196,7 @@ internal fun EntryCard(entry: EntryEntity, entries: EntryRepository, capture: Ca
                 PreviewImage(capture.imageFile(firstPage!!.thumbnailRef), "First page thumbnail",
                     Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), maxEdge = 256, contentScale = ContentScale.Crop)
             } else {
-                Image(painter = painterResource(if (entry.id.hashCode() and 1 == 0) R.drawable.entry_landscape else R.drawable.entry_morning_mug),
+                Image(painter = painterResource(if (entry.id.hashCode() and 1 == 0) R.drawable.entry_renoir_path else R.drawable.entry_fire_pink),
                     contentDescription = null, modifier = Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
             }
         }
