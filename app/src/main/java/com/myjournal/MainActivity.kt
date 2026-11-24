@@ -236,6 +236,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                     }
+                    }
                 }
             },
             bottomBar = {
