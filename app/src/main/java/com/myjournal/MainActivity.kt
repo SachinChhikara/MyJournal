@@ -219,20 +219,21 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 Surface(color = Paper) {
                     Box {
                     PaperTexture(Modifier.matchParentSize())
-                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp),
+                    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks" || currentRoute == "settings") {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
-                        Surface(color = Blush, shape = CircleShape) {
-                            Text("DEV · FICTIONAL ONLY", color = Terracotta, style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                        }
                         Spacer(Modifier.weight(1f))
                         if (currentRoute in listOf("home", "entries", "calendar", "gratitude")) {
-                            TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk) }
-                            TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk) }
+                            TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk, maxLines = 1) }
+                            TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk, maxLines = 1) }
                         }
+                    }
+                    Surface(color = Blush, shape = CircleShape) {
+                        Text("DEV · FICTIONAL ONLY", color = Terracotta, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                     }
                 }
