@@ -131,7 +131,7 @@ internal fun PaintedSprig(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PaperTexture(modifier: Modifier = Modifier, tint: Color = WarmPaper, alpha: Float = .76f) {
+internal fun PaperTexture(modifier: Modifier = Modifier, tint: Color = WarmPaper, alpha: Float = .88f) {
     Image(painter = painterResource(R.drawable.paper_texture), contentDescription = null,
         modifier = modifier, alpha = alpha, colorFilter = ColorFilter.tint(tint, BlendMode.Multiply),
         contentScale = ContentScale.Crop)
