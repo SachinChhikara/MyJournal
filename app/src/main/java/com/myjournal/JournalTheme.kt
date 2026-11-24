@@ -70,6 +70,7 @@ private val journalColors = lightColorScheme(
 )
 
 internal val JournalHandwriting = FontFamily(Font(R.font.caveat))
+internal val JournalReading = FontFamily(Font(R.font.nunito))
 
 @Composable
 internal fun JournalTheme(content: @Composable () -> Unit) {
@@ -85,12 +86,12 @@ internal fun JournalTheme(content: @Composable () -> Unit) {
             titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = JournalHandwriting, fontSize = 29.sp, lineHeight = 35.sp),
             titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 31.sp),
             titleSmall = MaterialTheme.typography.titleSmall.copy(fontFamily = JournalHandwriting, fontSize = 22.sp, lineHeight = 28.sp),
-            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = JournalHandwriting, fontSize = 22.sp, lineHeight = 30.sp),
-            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = JournalHandwriting, fontSize = 20.sp, lineHeight = 27.sp),
-            bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = JournalHandwriting, fontSize = 18.sp, lineHeight = 24.sp),
-            labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = JournalHandwriting, fontSize = 21.sp, lineHeight = 27.sp),
-            labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = JournalHandwriting, fontSize = 19.sp, lineHeight = 24.sp),
-            labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = JournalHandwriting, fontSize = 17.sp, lineHeight = 22.sp)
+            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = JournalReading, fontSize = 18.sp, lineHeight = 27.sp),
+            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = JournalReading, fontSize = 16.sp, lineHeight = 24.sp),
+            bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = JournalReading, fontSize = 14.sp, lineHeight = 21.sp),
+            labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = JournalReading, fontSize = 17.sp, lineHeight = 23.sp),
+            labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = JournalReading, fontSize = 15.sp, lineHeight = 21.sp),
+            labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = JournalReading, fontSize = 13.sp, lineHeight = 19.sp)
         ),
         shapes = Shapes(
             small = RoundedCornerShape(18.dp),

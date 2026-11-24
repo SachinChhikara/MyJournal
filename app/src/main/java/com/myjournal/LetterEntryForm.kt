@@ -78,7 +78,7 @@ private fun LetterTextField(
         textStyle = style, singleLine = singleLine,
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty()) Text(placeholder, style = style.copy(color = MutedInk.copy(alpha = .7f)))
+                if (value.isEmpty()) Text(placeholder, style = style.copy(color = MutedInk))
                 inner()
             }
         })
