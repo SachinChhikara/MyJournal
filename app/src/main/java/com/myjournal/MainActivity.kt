@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -207,7 +209,9 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsRepository = remember { SettingsRepository(context.applicationContext) }
     JournalTheme {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFFFFF6E8), Color(0xFFF3E4CC), Color(0xFFFFF1DC)))
+        )) {
         PaperTexture(Modifier.matchParentSize())
         Scaffold(
             containerColor = Color.Transparent,
@@ -260,7 +264,9 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 }
             }
         ) { insets ->
-            Box(Modifier.fillMaxSize().padding(insets)) {
+            Box(Modifier.fillMaxSize().padding(insets).background(
+                Brush.verticalGradient(listOf(Color(0xFFFFF6E8), Color(0xFFF3E4CC), Color(0xFFFFF1DC)))
+            )) {
             PaperTexture(Modifier.fillMaxSize())
             NavHost(navController = nav, startDestination = startDestination, modifier = Modifier.fillMaxSize()) {
                 composable("home") {
