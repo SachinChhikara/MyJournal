@@ -139,8 +139,8 @@ internal fun PaperTexture(modifier: Modifier = Modifier, tint: Color = WarmPaper
 
 @Composable
 internal fun PaperCardSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier, color = PaperCard, shape = RoundedCornerShape(28.dp), shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, SoftLine.copy(alpha = .35f))) {
+    Surface(modifier, color = PaperCard, shape = RoundedCornerShape(28.dp), shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, SoftLine.copy(alpha = .7f))) {
         Box {
             PaperTexture(Modifier.matchParentSize(), tint = PaperCard, alpha = .92f)
             Column(Modifier.padding(18.dp), content = content)
