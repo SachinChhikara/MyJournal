@@ -1,0 +1,3 @@
+# Built-in artwork sources
+
+- `entry_van_gogh_sunflowers.jpg`: Vincent van Gogh, *Sunflowers* (1888), National Gallery, London, accession NG3863. Downloaded as a 960 px thumbnail from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Sunflowers_(1888,_National_Gallery_London).jpg) on 2026-11-24. The Commons file page marks the faithful reproduction as public domain. The [National Gallery artwork record](https://www.nationalgallery.org.uk/paintings/vincent-van-gogh-sunflowers) identifies the painting. The bundled image was resized from the public-domain reproduction.

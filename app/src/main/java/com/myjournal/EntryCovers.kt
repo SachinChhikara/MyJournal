@@ -29,7 +29,8 @@ internal val coverArts = listOf(
     CoverArt("landscape", "Lakeside", R.drawable.entry_landscape),
     CoverArt("morning", "Slow morning", R.drawable.entry_morning_mug),
     CoverArt("flowers", "Wildflowers", R.drawable.entry_wildflowers),
-    CoverArt("journal", "Open journal", R.drawable.entry_open_journal)
+    CoverArt("journal", "Open journal", R.drawable.entry_open_journal),
+    CoverArt("van_gogh_sunflowers", "Sunflowers", R.drawable.entry_van_gogh_sunflowers)
 )
 
 internal fun coverDrawable(id: String?): Int? = coverArts.firstOrNull { it.id == id }?.drawable
@@ -39,7 +40,7 @@ internal fun CoverArtPicker(selectedArt: String?, coverPhoto: StagedPage?, captu
     onSelectArt: (String) -> Unit, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit, enabled: Boolean) {
     PaperCardSurface(Modifier.fillMaxWidth()) {
         Text("A picture for this entry", style = MaterialTheme.typography.titleMedium, color = Ink)
-        Text("Choose a watercolor illustration or your own photo.", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+        Text("Choose an illustration, artwork, or your own photo.", style = MaterialTheme.typography.bodySmall, color = MutedInk)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             coverArts.forEach { art ->
