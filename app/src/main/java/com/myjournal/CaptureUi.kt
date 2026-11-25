@@ -316,7 +316,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
             }
         }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
             Spacer(Modifier.weight(1f))
-            Text("Keep this entry", style = MaterialTheme.typography.titleMedium)
+            Text("Save entry", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.weight(1f))
             JournalArrowIcon()
         }

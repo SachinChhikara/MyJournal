@@ -85,7 +85,7 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     JournalPlusIcon()
                 }
                 Spacer(Modifier.width(14.dp))
-                Text("Add pages", style = MaterialTheme.typography.titleLarge, color = PaperCard)
+                Text("New entry", style = MaterialTheme.typography.titleLarge, color = PaperCard)
                 Spacer(Modifier.weight(1f))
                 JournalArrowIcon()
             }
@@ -123,13 +123,13 @@ fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBr
                 Text("NEW ENTRY", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp)
                 Spacer(Modifier.height(10.dp))
                 JournalPrimaryButton(onClick = onPhotoEntry, modifier = Modifier.fillMaxWidth().height(62.dp)) {
-                    Text("Take a picture of handwriting", style = MaterialTheme.typography.titleMedium, color = PaperCard)
+                    Text("Add photo of handwriting", style = MaterialTheme.typography.titleMedium, color = PaperCard)
                     Spacer(Modifier.weight(1f))
                     JournalArrowIcon()
                 }
                 Spacer(Modifier.height(10.dp))
                 JournalSoftButton(onClick = onTypedEntry, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text("Type an entry", style = MaterialTheme.typography.titleMedium)
+                    Text("Write entry", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

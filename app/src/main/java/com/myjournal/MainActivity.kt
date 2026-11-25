@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -207,7 +209,9 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsRepository = remember { SettingsRepository(context.applicationContext) }
     JournalTheme {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFFFFF6E8), Color(0xFFF3E4CC), Color(0xFFFFF1DC)))
+        )) {
         PaperTexture(Modifier.matchParentSize())
         Scaffold(
             containerColor = Color.Transparent,
@@ -215,20 +219,22 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 Surface(color = Paper) {
                     Box {
                     PaperTexture(Modifier.matchParentSize())
-                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp),
+                    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks" || currentRoute == "settings") {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
-                        Surface(color = Blush, shape = CircleShape) {
-                            Text("DEV · FICTIONAL ONLY", color = Terracotta, style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                        }
                         Spacer(Modifier.weight(1f))
                         if (currentRoute in listOf("home", "entries", "calendar", "gratitude")) {
-                            TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk) }
-                            TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk) }
+                            TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk, maxLines = 1) }
+                            TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk, maxLines = 1) }
                         }
+                    }
+                    Surface(color = Blush, shape = CircleShape) {
+                        Text("DEV · FICTIONAL ONLY", color = Terracotta, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
                     }
                     }
                 }
@@ -260,7 +266,9 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 }
             }
         ) { insets ->
-            Box(Modifier.fillMaxSize().padding(insets)) {
+            Box(Modifier.fillMaxSize().padding(insets).background(
+                Brush.verticalGradient(listOf(Color(0xFFFFF6E8), Color(0xFFF3E4CC), Color(0xFFFFF1DC)))
+            )) {
             PaperTexture(Modifier.fillMaxSize())
             NavHost(navController = nav, startDestination = startDestination, modifier = Modifier.fillMaxSize()) {
                 composable("home") {

@@ -52,7 +52,7 @@ internal fun LetterEntryForm(
             Spacer(Modifier.height(18.dp))
             LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
                 TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
-                Modifier.fillMaxWidth().heightIn(min = 260.dp))
+                Modifier.fillMaxWidth().heightIn(min = if (body.isEmpty()) 128.dp else 180.dp))
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = SoftLine)
         }
@@ -78,7 +78,7 @@ private fun LetterTextField(
         textStyle = style, singleLine = singleLine,
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty()) Text(placeholder, style = style.copy(color = MutedInk.copy(alpha = .7f)))
+                if (value.isEmpty()) Text(placeholder, style = style.copy(color = MutedInk))
                 inner()
             }
         })

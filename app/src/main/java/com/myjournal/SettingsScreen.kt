@@ -60,11 +60,13 @@ fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportForm
                     message = "Set a screen lock in Android settings first."
                 } else scope.launch { repository.setAppLock(enabled) }
             })
-            Text("Lock after leaving the app", color = MutedInk)
-            listOf(1, 5, 15, 30).forEach { minutes ->
-                Row { RadioButton(selected = current.lockTimeoutMinutes == minutes,
-                    onClick = { scope.launch { repository.setLockTimeout(minutes) } })
-                    Text("$minutes minutes", modifier = Modifier.padding(top = 12.dp)) }
+            if (current.appLockEnabled) {
+                Text("Lock after leaving the app", color = MutedInk)
+                listOf(1, 5, 15, 30).forEach { minutes ->
+                    Row { RadioButton(selected = current.lockTimeoutMinutes == minutes,
+                        onClick = { scope.launch { repository.setLockTimeout(minutes) } })
+                        Text(if (minutes == 1) "1 minute" else "$minutes minutes", modifier = Modifier.padding(top = 12.dp)) }
+                }
             }
         }
         PaperCardSurface(Modifier.fillMaxWidth()) {
