@@ -106,7 +106,7 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
                 withContext(Dispatchers.IO) {
                     if (!committed.get()) drafts.saveNew(WritingDraft(date, title, body, notebookId, pages, coverArt, coverPhoto, id = draftId))
                 }
-                draftStatus = if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) "Draft saved" else ""
+                draftStatus = if (latestDraft.hasContent) "Draft saved" else ""
             } catch (error: Exception) { draftStatus = "Draft could not be saved" }
         }
     }
@@ -307,7 +307,7 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) {
+            if (latestDraft.hasContent) {
                 JournalSoftButton(enabled = !busy, onClick = { confirmDiscard = true }) { Text("Discard draft") }
             }
         }
