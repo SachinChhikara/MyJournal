@@ -1,9 +1,11 @@
 package com.myjournal
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.app.KeyguardManager
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
@@ -207,10 +209,13 @@ class MainActivity : ComponentActivity() {
         if (unlocked.value) openSession()
     }
 
+    private var needsDeviceCredential by mutableStateOf(false)
+
     private fun requestUnlock() {
         if (authenticating) return
         val keyguard = getSystemService(KeyguardManager::class.java)
         val intent = keyguard.createConfirmDeviceCredentialIntent("Unlock My Journal", "Confirm your screen lock to continue")
+        needsDeviceCredential = intent == null
         if (intent != null) {
             authenticating = true
             unlockLauncher.launch(intent)
@@ -354,7 +359,14 @@ class MainActivity : ComponentActivity() {
                         when {
                             !unlocked.value -> {
                                 Text("Journal locked", style = MaterialTheme.typography.titleLarge)
-                                TextButton(onClick = ::requestUnlock) { Text("Unlock") }
+                                if (needsDeviceCredential) {
+                                    Text("Set a PIN, pattern, or password in Android settings, then return to unlock your journal.")
+                                    TextButton(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
+                                        Text("Open security settings")
+                                    }
+                                } else {
+                                    TextButton(onClick = ::requestUnlock) { Text("Unlock") }
+                                }
                             }
                             openFailed -> {
                                 Text("Could not open your journal", style = MaterialTheme.typography.titleLarge)
