@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import java.security.GeneralSecurityException
 import java.time.LocalDate
 import java.util.UUID
 import org.junit.Assert.*
@@ -13,6 +14,30 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DraftRepositoryTest {
+    @Test fun legacyDraftMigratesAndModifiedCiphertextFailsAuthentication() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = File(context.cacheDir, "draft-test-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val repository = DraftRepository(isolated)
+            val directory = File(root, "writing-drafts")
+            val legacy = File(directory, "new.json")
+            val body = "A fictional legacy draft."
+            legacy.writeText("""{"date":"2026-11-04","body":"$body"}""")
+
+            repository.migratePlaintext()
+            assertFalse(legacy.exists())
+            val encrypted = File(directory, "new.enc")
+            val bytes = encrypted.readBytes()
+            assertFalse(bytes.toString(Charsets.UTF_8).contains(body))
+            assertEquals(body, DraftRepository(isolated).loadNew()?.body)
+
+            bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+            encrypted.writeBytes(bytes)
+            assertThrows(GeneralSecurityException::class.java) { repository.loadNew() }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun writingAndPhotoDraftSurviveRepositoryRestartAndClear() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val root = File(context.cacheDir, "draft-test-${UUID.randomUUID()}").also { it.mkdirs() }

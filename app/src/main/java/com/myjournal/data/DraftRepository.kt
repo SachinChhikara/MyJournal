@@ -3,6 +3,7 @@ package com.myjournal.data
 import android.content.Context
 import android.util.AtomicFile
 import java.io.File
+import java.io.FileNotFoundException
 import java.time.LocalDate
 import java.util.UUID
 import org.json.JSONArray
@@ -63,7 +64,7 @@ class DraftRepository(context: Context) {
             }).put("updatedAt", draft.updatedAt))
     }
 
-    @Synchronized fun clearNew() { AtomicFile(file("new")).delete() }
+    @Synchronized fun clearNew() = clear("new")
 
     @Synchronized fun loadEdit(id: String): Pair<String, String>? = read("entry-$id")?.let {
         it.optString("title") to it.optString("body")
@@ -74,23 +75,63 @@ class DraftRepository(context: Context) {
             .put("updatedAt", System.currentTimeMillis()))
     }
 
-    @Synchronized fun clearEdit(id: String) { AtomicFile(file("entry-$id")).delete() }
+    @Synchronized fun clearEdit(id: String) = clear("entry-$id")
 
-    private fun file(key: String): File {
-        require(Regex("new|entry-[0-9a-f-]{36}").matches(key))
-        return File(dir, "$key.json")
+    @Synchronized fun migratePlaintext() {
+        val names = checkNotNull(dir.list()) { "Could not list journal drafts" }
+        names.map { it.removeSuffix(".bak") }
+            .filter { it.endsWith(".json") }
+            .map { it.removeSuffix(".json") }
+            .filter(draftName::matches)
+            .distinct()
+            .forEach { key -> read(key) }
     }
 
-    private fun read(key: String): JSONObject? = runCatching {
-        val atomic = AtomicFile(file(key))
-        JSONObject(atomic.openRead().bufferedReader().use { it.readText() })
-    }.getOrNull()
+    private val draftName = Regex("new|entry-[0-9a-f-]{36}")
+
+    private fun file(key: String, extension: String): AtomicFile {
+        require(draftName.matches(key))
+        return AtomicFile(File(dir, "$key.$extension"))
+    }
+
+    private fun clear(key: String) {
+        file(key, "json").delete()
+        file(key, "enc").delete()
+    }
+
+    private fun read(key: String): JSONObject? {
+        val encrypted = readBytes(file(key, "enc"))
+        val legacy = file(key, "json")
+        if (encrypted != null) {
+            val json = JSONObject(JournalFileCipher.decrypt(key, encrypted).toString(Charsets.UTF_8))
+            legacy.delete()
+            return json
+        }
+        val plaintext = readBytes(legacy) ?: return null
+        val json = JSONObject(plaintext.toString(Charsets.UTF_8))
+        write(key, json)
+        check(readBytes(file(key, "enc"))?.let {
+            JSONObject(JournalFileCipher.decrypt(key, it).toString(Charsets.UTF_8)).toString() == json.toString()
+        } == true) { "Could not verify migrated draft" }
+        legacy.delete()
+        return json
+    }
+
+    private fun readBytes(file: AtomicFile): ByteArray? {
+        return try {
+            file.readFully()
+        } catch (error: FileNotFoundException) {
+            if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw error
+            null
+        }
+    }
 
     private fun write(key: String, json: JSONObject) {
-        val atomic = AtomicFile(file(key))
+        val encrypted = JournalFileCipher.encrypt(key, json.toString().toByteArray(Charsets.UTF_8))
+        val atomic = file(key, "enc")
         val stream = atomic.startWrite()
         try {
-            stream.write(json.toString().toByteArray(Charsets.UTF_8))
+            stream.write(encrypted)
             atomic.finishWrite(stream)
         } catch (error: Exception) {
             atomic.failWrite(stream)

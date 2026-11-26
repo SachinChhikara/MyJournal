@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -29,17 +30,92 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.room.Room
 import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import com.myjournal.data.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
     private val unlocked = mutableStateOf(false)
     private val exportStatus = mutableStateOf<String?>(null)
-    private var markdownExport: MarkdownExportRepository? = null
+    private class JournalSession(context: android.content.Context, val database: JournalDatabase) {
+        val entries = EntryRepository(database)
+        val organization = OrganizationRepository(database)
+        val capture = CaptureRepository(context, entries)
+        val drafts = DraftRepository(context)
+        val pageText = PageTextRepository(database)
+        val gratitude = GratitudeRepository(database)
+        val markdownExport = MarkdownExportRepository(context, database, capture)
+    }
+
+    private var session by mutableStateOf<JournalSession?>(null)
+    private var openFailed by mutableStateOf(false)
+    private var opening: Job? = null
+    private var closing: Job? = null
+    private var lockDelayMs: Long? = null
+    private data class BackupRequest(val uri: Uri, val restore: Boolean)
+    private var backupRequest by mutableStateOf<BackupRequest?>(null)
+    private var backupNotice by mutableStateOf<String?>(null)
+    private var backupBusy by mutableStateOf(false)
+    private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+        uri -> backupRequest = uri?.let { BackupRequest(it, false) }
+    }
+    private val restoreSource = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> backupRequest = uri?.let { BackupRequest(it, true) }
+    }
+
+    private fun runBackup(request: BackupRequest, phrase: String) {
+        val current = session ?: return
+        if (backupBusy) return
+        backupRequest = null
+        backupBusy = true
+        backupNotice = null
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (request.restore) {
+                        JournalBackup.prepareRestore(applicationContext, request.uri, phrase,
+                            current.database.openHelper.writableDatabase)
+                    } else {
+                        JournalBackup.save(applicationContext, request.uri, phrase)
+                    }
+                }
+                if (request.restore) {
+                    closeSession()
+                    backupNotice = "Journal restored."
+                    if (unlocked.value) openSession()
+                } else {
+                    val completed = java.time.LocalDateTime.now()
+                    val display = completed.format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(
+                        java.time.format.FormatStyle.SHORT))
+                    getPreferences(MODE_PRIVATE).edit().putLong("last_backup", System.currentTimeMillis()).apply()
+                    backupNotice = "Encrypted backup saved $display."
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                backupNotice = if (request.restore) "Could not restore. Check the passphrase and use an empty journal."
+                    else "Could not save the encrypted backup."
+            } finally {
+                backupBusy = false
+                if (!unlocked.value && lockDelayMs != null) closeSession()
+            }
+        }
+    }
+
+    private fun lastBackupNotice(): String? {
+        val timestamp = getPreferences(MODE_PRIVATE).getLong("last_backup", 0L)
+        if (timestamp == 0L) return null
+        val display = java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
+        return "Last encrypted backup saved $display."
+    }
+
     private var pendingExportFormat = MarkdownExportFormat.COMBINED
     private var pendingIncludePhotos = false
     private var selectedExportUri: Uri? = null
@@ -71,8 +147,8 @@ class MainActivity : ComponentActivity() {
 
     private fun writeExport() {
         val uri = selectedExportUri ?: return
+        val repository = session?.markdownExport ?: return
         selectedExportUri = null
-        val repository = markdownExport ?: return
         val format = pendingExportFormat
         val includePhotos = pendingIncludePhotos
         exportStatus.value = "Exporting…"
@@ -89,13 +165,14 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private var foreground = false
     private var wasUnlocked = false
     private var leftAt = 0L
     private var authenticating = false
     private val unlockLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         authenticating = false
-        unlocked.value = result.resultCode == RESULT_OK
-        if (unlocked.value) writeExport()
+        unlocked.value = foreground && result.resultCode == RESULT_OK
+        if (unlocked.value) openSession()
     }
 
     private fun requestUnlock() {
@@ -110,27 +187,44 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        foreground = true
+        closing?.cancel()
         lifecycleScope.launch {
             val settings = SettingsRepository(applicationContext).settings.first()
-            if (settings.appLockEnabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            val withinTimeout = leftAt != 0L && System.currentTimeMillis() - leftAt < settings.lockTimeoutMinutes * 60_000L
-            if (!settings.appLockEnabled || (wasUnlocked && withinTimeout)) {
+            if (!foreground) return@launch
+            applyLockSettings(settings)
+            val withinTimeout = leftAt != 0L && android.os.SystemClock.elapsedRealtime() - leftAt < settings.lockTimeoutMinutes * 60_000L
+            if (unlocked.value || !settings.appLockEnabled || (wasUnlocked && withinTimeout)) {
                 unlocked.value = true
-                writeExport()
+                openSession()
             }
             else {
                 unlocked.value = false
+                closeSession()
                 requestUnlock()
             }
         }
     }
 
     override fun onStop() {
+        foreground = false
         wasUnlocked = unlocked.value
         unlocked.value = false
-        leftAt = System.currentTimeMillis()
+        leftAt = android.os.SystemClock.elapsedRealtime()
+        lockDelayMs?.let { timeout ->
+            if (timeout == 0L && !backupBusy) closeSession()
+            else closing = lifecycleScope.launch {
+                delay(timeout)
+                if (!backupBusy) closeSession()
+            }
+        }
         super.onStop()
+    }
+
+    private fun applyLockSettings(settings: JournalSettings) {
+        if (settings.appLockEnabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        lockDelayMs = if (settings.appLockEnabled) settings.lockTimeoutMinutes * 60_000L else null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -155,46 +249,119 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        val db = Room.databaseBuilder(applicationContext, JournalDatabase::class.java, "journal.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
-        val entries = EntryRepository(db)
-        val organization = OrganizationRepository(db)
-        val capture = CaptureRepository(applicationContext, entries)
-        val drafts = DraftRepository(applicationContext)
-        val pageText = PageTextRepository(db)
-        val gratitude = GratitudeRepository(db)
-        markdownExport = MarkdownExportRepository(applicationContext, db, capture)
         lifecycleScope.launch {
-            try {
-                val unfinished = drafts.loadNew()
-                val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
-                if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
-                setContent {
-                    if (unlocked.value) JournalApp(entries, organization, capture, drafts, pageText, gratitude,
-                        onExport = ::requestExport, exportStatus = exportStatus.value,
-                        if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home")
-                    else JournalTheme {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            PaperCardSurface(Modifier.padding(24.dp)) {
+            SettingsRepository(applicationContext).settings.collect(::applyLockSettings)
+        }
+        setContent {
+            val current = session
+            if (unlocked.value && backupBusy) {
+                JournalTheme {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (unlocked.value && current != null) {
+                JournalApp(current.entries, current.organization, current.capture, current.drafts,
+                    current.pageText, current.gratitude, onExport = ::requestExport,
+                    exportStatus = exportStatus.value,
+                    startDestination = if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home",
+                    onSaveBackup = { backupDestination.launch("MyJournal.mjbackup") },
+                    onRestoreBackup = { restoreSource.launch(arrayOf("*/*")) },
+                    backupNotice = backupNotice ?: lastBackupNotice())
+                backupRequest?.let { request ->
+                    var phrase by remember(request) { mutableStateOf("") }
+                    var confirmation by remember(request) { mutableStateOf("") }
+                    AlertDialog(
+                        onDismissRequest = { backupRequest = null },
+                        title = { Text(if (request.restore) "Restore encrypted backup" else "Protect your backup") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(if (request.restore) "Enter the original backup passphrase. Restore requires an empty journal."
+                                    else "Use a passphrase of at least 16 characters. Save it somewhere you can access from a new phone.")
+                                OutlinedTextField(phrase, { phrase = it }, label = { Text("Backup passphrase") },
+                                    singleLine = true, visualTransformation = PasswordVisualTransformation())
+                                if (!request.restore) {
+                                    OutlinedTextField(confirmation, { confirmation = it }, label = { Text("Confirm passphrase") },
+                                        singleLine = true, visualTransformation = PasswordVisualTransformation())
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { runBackup(request, phrase) },
+                                enabled = phrase.length >= 16 && (request.restore || phrase == confirmation)) {
+                                Text(if (request.restore) "Restore" else "Save backup")
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { backupRequest = null }) { Text("Cancel") } }
+                    )
+                }
+            } else JournalTheme {
+                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                    PaperCardSurface(Modifier.padding(24.dp)) {
+                        when {
+                            !unlocked.value -> {
                                 Text("Journal locked", style = MaterialTheme.typography.titleLarge)
                                 TextButton(onClick = ::requestUnlock) { Text("Unlock") }
                             }
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                setContent {
-                    JournalTheme {
-                        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                            PaperCardSurface(Modifier.fillMaxWidth()) {
+                            openFailed -> {
                                 Text("Could not open your journal", style = MaterialTheme.typography.titleLarge)
-                                Text("Please restart the app and try again.", color = MutedInk)
+                                TextButton(onClick = ::openSession) { Text("Try again") }
                             }
+                            else -> CircularProgressIndicator()
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun openSession() {
+        if (session != null) {
+            writeExport()
+            return
+        }
+        if (opening?.isActive == true) return
+        openFailed = false
+        opening = lifecycleScope.launch {
+            var pending: JournalSession? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val database = EncryptedJournalDatabase.open(applicationContext)
+                    val current = JournalSession(applicationContext, database)
+                    pending = current
+                    current.drafts.migratePlaintext()
+                    val unfinished = current.drafts.loadNew()
+                    val photosCommitted = current.capture.recover(
+                        unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto)
+                    )
+                    if (unfinished != null && (photosCommitted || current.entries.load(unfinished.id) != null)) {
+                        current.drafts.clearNew()
+                    }
+                }
+                if (unlocked.value) {
+                    session = pending
+                    pending = null
+                    writeExport()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                openFailed = true
+            } finally {
+                pending?.database?.close()
+            }
+        }
+    }
+
+    private fun closeSession() {
+        val previous = session
+        session = null
+        previous?.database?.close()
+    }
+
+    override fun onDestroy() {
+        closeSession()
+        super.onDestroy()
     }
 }
 
@@ -202,7 +369,8 @@ class MainActivity : ComponentActivity() {
 fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
     drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository,
     onExport: (MarkdownExportFormat, Boolean) -> Unit, exportStatus: String?,
-    startDestination: String = "home") {
+    startDestination: String = "home",
+    onSaveBackup: () -> Unit, onRestoreBackup: () -> Unit, backupNotice: String?) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
@@ -279,7 +447,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                 }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, onPhotoEntry = { nav.navigate("capture/photo") }, onTypedEntry = { nav.navigate("capture/type") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("gratitude") { GratitudeScreen(gratitude) }
-                composable("settings") { SettingsScreen(settingsRepository, onExport, exportStatus) }
+                composable("settings") { SettingsScreen(settingsRepository, onExport, exportStatus, onSaveBackup, onRestoreBackup, backupNotice) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
                     EntryDetail(id, entries, organization, capture, drafts, pageText)

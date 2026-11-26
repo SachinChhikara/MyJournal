@@ -38,8 +38,15 @@ class CaptureRepositoryTest {
             val entry = capture.commit(LocalDate.parse("2026-11-04"), "My cover", emptyList(), "Words", entryId = UUID.randomUUID().toString(), coverPhoto = photo)
             assertTrue(entries.pages(entry.id).isEmpty())
             assertEquals(photo.thumbnail, entries.load(entry.id)?.coverImageRef)
+            val savedPhoto = capture.imageFile(photo.thumbnail)
+            val jpeg = readJournalImage(savedPhoto)
+            assertFalse(savedPhoto.readBytes().contentEquals(jpeg))
+
+            // Simulate a cover saved by the previous version of the app.
+            savedPhoto.writeBytes(jpeg)
             capture.recover()
-            assertTrue(capture.imageFile(photo.thumbnail).exists())
+            assertFalse(savedPhoto.readBytes().contentEquals(jpeg))
+            assertArrayEquals(jpeg, readJournalImage(savedPhoto))
             db.close()
             val reopened = Room.databaseBuilder(context, JournalDatabase::class.java, dbName).build()
             try { assertEquals(photo.thumbnail, EntryRepository(reopened).load(entry.id)?.coverImageRef) }

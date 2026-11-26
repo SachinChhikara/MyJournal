@@ -2,7 +2,7 @@
 
 The active [first-release milestones R1–R4](docs/first-release.md#current-milestones) prioritize the phone app's UI and UX, a gratitude log, optional transcription through a desktop companion, and privacy/recovery readiness. The Android app must remain useful without the companion. In-app transcription has been removed from the release plan.
 
-An offline Android journal scaffold. **Synthetic data only. The database is not encrypted yet.** This is not ready for personal journal content or public release.
+An offline Android journal scaffold. **Development build. Use synthetic data until the privacy release checks are complete.**
 
 Screenshots are enabled for UI feedback in this development build. Captured screenshots are stored and shared by Android outside the app's private storage, so use fictional content only.
 
