@@ -8,6 +8,8 @@ import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.StatFs
+import android.util.AtomicFile
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
@@ -21,10 +23,12 @@ class CaptureRepository(private val context: Context, private val entries: Entry
     private val root = File(context.filesDir, "journal-images")
     private val staging = File(root, "staging")
     private val durable = File(root, "durable")
+    private val camera = File(root, "camera")
     init { staging.mkdirs(); durable.mkdirs() }
 
     fun cameraUri(): Pair<Uri, File> {
-        val file = File(staging, "camera-${UUID.randomUUID()}.jpg")
+        check(camera.isDirectory || camera.mkdirs()) { "Could not prepare camera storage" }
+        val file = File(camera, "camera-${UUID.randomUUID()}.jpg")
         return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.capture", file) to file
     }
 
@@ -77,9 +81,9 @@ class CaptureRepository(private val context: Context, private val entries: Entry
     suspend fun transform(page: StagedPage, crop: Rect, quarterTurns: Int): StagedPage = withContext(Dispatchers.IO) {
         val originalFile = File(staging, page.original)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(originalFile.path, bounds)
+        decodeJournalImage(originalFile, bounds)
         require(bounds.outWidth.toLong() * bounds.outHeight * 16 < Runtime.getRuntime().maxMemory() * 3 / 4) { "Image exceeds this device's safe editing limit" }
-        val source = try { BitmapFactory.decodeFile(originalFile.path) } catch (_: OutOfMemoryError) { throw IllegalArgumentException("Image exceeds this device's memory limit") }
+        val source = try { decodeJournalImage(originalFile) } catch (_: OutOfMemoryError) { throw IllegalArgumentException("Image exceeds this device's memory limit") }
             ?: error("Staged image missing")
         try {
             require(crop.left >= 0 && crop.top >= 0 && crop.right <= source.width && crop.bottom <= source.height && crop.width() >= 32 && crop.height() >= 32) { "Crop is too small" }
@@ -140,6 +144,7 @@ class CaptureRepository(private val context: Context, private val entries: Entry
     suspend fun discard(pages: List<StagedPage>) = withContext(Dispatchers.IO) { discardNow(pages) }
 
     suspend fun recover(draftPages: List<StagedPage> = emptyList()): Boolean = withContext(Dispatchers.IO) {
+        camera.listFiles()?.forEach { it.delete() }
         val referenced = entries.referencedImageFiles()
         val preserved = draftPages.flatMap { listOf(it.original, it.image, it.thumbnail) }.toSet()
         preserved.filter { it !in referenced }.forEach { ref ->
@@ -149,6 +154,8 @@ class CaptureRepository(private val context: Context, private val entries: Entry
         }
         staging.listFiles()?.filter { it.name !in preserved }?.forEach { it.delete() }
         durable.listFiles()?.filter { it.name !in referenced }?.forEach { it.delete() }
+        preserved.map(::stagedFile).filter(File::isFile).forEach(::migrateJournalImage)
+        referenced.map(::imageFile).filter(File::isFile).forEach(::migrateJournalImage)
         draftPages.isNotEmpty() && draftPages.all { page ->
             page.original in referenced && page.image in referenced && page.thumbnail in referenced
         }
@@ -170,7 +177,9 @@ class CaptureRepository(private val context: Context, private val entries: Entry
             require(width >= 128 && height >= 128 && width <= 10000 && height <= 10000 && width.toLong() * height <= 16_000_000L) { "Image dimensions must be 128–10,000 pixels and at most 16 MP" }
         }
         private fun writeJpeg(bitmap: Bitmap, file: File, quality: Int) {
-            FileOutputStream(file).use { require(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
+            val jpeg = ByteArrayOutputStream()
+            require(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpeg))
+            writeJournalImage(file, jpeg.toByteArray())
         }
         private fun writeThumbnail(bitmap: Bitmap, file: File) {
             val scale = minOf(1f, 1024f / maxOf(bitmap.width, bitmap.height))
@@ -192,4 +201,53 @@ class CaptureRepository(private val context: Context, private val entries: Entry
             return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         }
     }
+}
+
+
+internal fun decodeJournalImage(file: File, options: BitmapFactory.Options? = null): Bitmap? {
+    val jpeg = readJournalImage(file)
+    return try {
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options)
+    } finally {
+        jpeg.fill(0)
+    }
+}
+
+internal fun readJournalImage(file: File): ByteArray =
+    JournalFileCipher.decrypt("photo/${file.name}", file.readBytes())
+
+private fun migrateJournalImage(file: File) {
+    if (file.inputStream().use { it.read() } == 1) return
+    val plaintext = file.readBytes()
+    check(plaintext.size >= 2 && plaintext[0] == 0xff.toByte() && plaintext[1] == 0xd8.toByte()) {
+        "Invalid journal photo"
+    }
+    try {
+        writeJournalImage(file, plaintext, verify = true)
+    } finally {
+        plaintext.fill(0)
+    }
+}
+
+private fun writeJournalImage(file: File, plaintext: ByteArray, verify: Boolean = false) {
+    val label = "photo/${file.name}"
+    val encrypted = JournalFileCipher.encrypt(label, plaintext)
+    if (verify) {
+        val verified = JournalFileCipher.decrypt(label, encrypted)
+        try {
+            check(verified.contentEquals(plaintext)) { "Could not verify encrypted photo" }
+        } finally {
+            verified.fill(0)
+        }
+    }
+    val atomic = AtomicFile(file)
+    val stream = atomic.startWrite()
+    try {
+        stream.write(encrypted)
+        atomic.finishWrite(stream)
+    } catch (error: Exception) {
+        atomic.failWrite(stream)
+        throw error
+    }
+    check(file.readBytes().contentEquals(encrypted)) { "Could not save encrypted photo" }
 }

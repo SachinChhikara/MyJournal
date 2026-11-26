@@ -2,6 +2,8 @@ package com.myjournal
 
 import android.app.DatePickerDialog
 import android.graphics.BitmapFactory
+import com.myjournal.data.decodeJournalImage
+import com.myjournal.data.readJournalImage
 import android.graphics.Rect
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -354,7 +356,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                 try {
                     val original = capture.stagedFile(page.original)
                     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(original.path, options)
+                    decodeJournalImage(original, options)
                     val crop = Rect((options.outWidth * left).toInt(), (options.outHeight * top).toInt(), (options.outWidth * (1f - right)).toInt(), (options.outHeight * (1f - bottom)).toInt())
                     val changed = capture.transform(page, crop, turns)
                     pages = pages.toMutableList().also { it[selected] = changed }
@@ -376,11 +378,27 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
 fun PreviewImage(file: File, label: String, modifier: Modifier = Modifier, maxEdge: Int = 1600, contentScale: ContentScale = ContentScale.Fit) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, file.path, file.lastModified(), maxEdge) {
         value = withContext(Dispatchers.IO) {
-            if (!file.exists()) null else {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.path, bounds)
-                val sample = generateSequence(1) { it * 2 }.first { maxOf(bounds.outWidth, bounds.outHeight) / it <= maxEdge }
-                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            try {
+                val jpeg = readJournalImage(file)
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+                    val sample = generateSequence(1) { it * 2 }.first {
+                        maxOf(bounds.outWidth, bounds.outHeight) / it <= maxEdge
+                    }
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options)
+                } finally {
+                    jpeg.fill(0)
+                }
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: java.security.GeneralSecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
             }
         }
     }

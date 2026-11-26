@@ -62,7 +62,7 @@ class MarkdownExportRepository(private val context: Context, private val db: Jou
         }
         val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("Could not open the selected file")
         stream.use { output ->
-            MarkdownExportWriter.write(data, format, output, includePhotos) { ref -> capture.imageFile(ref).inputStream() }
+            MarkdownExportWriter.write(data, format, output, includePhotos) { ref -> readJournalImage(capture.imageFile(ref)).inputStream() }
         }
     }
 }

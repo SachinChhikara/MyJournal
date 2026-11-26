@@ -166,7 +166,10 @@ class MainActivity : ComponentActivity() {
         markdownExport = MarkdownExportRepository(applicationContext, db, capture)
         lifecycleScope.launch {
             try {
-                val unfinished = drafts.loadNew()
+                val unfinished = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    drafts.migratePlaintext()
+                    drafts.loadNew()
+                }
                 val photosCommitted = capture.recover(unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto))
                 if (unfinished != null && (photosCommitted || entries.load(unfinished.id) != null)) drafts.clearNew()
                 setContent {
