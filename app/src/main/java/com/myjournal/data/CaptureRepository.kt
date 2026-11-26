@@ -143,8 +143,8 @@ class CaptureRepository(private val context: Context, private val entries: Entry
     }
     suspend fun discard(pages: List<StagedPage>) = withContext(Dispatchers.IO) { discardNow(pages) }
 
-    suspend fun recover(draftPages: List<StagedPage> = emptyList()): Boolean = withContext(Dispatchers.IO) {
-        camera.listFiles()?.forEach { it.delete() }
+    suspend fun recover(draftPages: List<StagedPage> = emptyList(), pendingCameraFile: File? = null): Boolean = withContext(Dispatchers.IO) {
+        camera.listFiles()?.filter { it != pendingCameraFile }?.forEach { it.delete() }
         val referenced = entries.referencedImageFiles()
         val preserved = draftPages.flatMap { listOf(it.original, it.image, it.thumbnail) }.toSet()
         preserved.filter { it !in referenced }.forEach { ref ->

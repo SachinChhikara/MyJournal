@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,12 +34,20 @@ import androidx.navigation.navArgument
 import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import com.myjournal.data.*
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+
+internal data class PendingCameraCapture(
+    val uri: Uri,
+    val file: File,
+    val replacementPageId: String?,
+    val success: Boolean? = null,
+)
 
 class MainActivity : ComponentActivity() {
     private val unlocked = mutableStateOf(false)
@@ -51,6 +60,29 @@ class MainActivity : ComponentActivity() {
         val pageText = PageTextRepository(database)
         val gratitude = GratitudeRepository(database)
         val markdownExport = MarkdownExportRepository(context, database, capture)
+    }
+
+    private var cameraCapture by mutableStateOf<PendingCameraCapture?>(null)
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        cameraCapture = cameraCapture?.copy(success = success)
+    }
+
+    private fun launchCamera(replacementPageId: String?) {
+        val current = checkNotNull(session)
+        check(cameraCapture == null)
+        val (uri, file) = current.capture.cameraUri()
+        cameraCapture = PendingCameraCapture(uri, file, replacementPageId)
+        try {
+            camera.launch(uri)
+        } catch (error: Exception) {
+            finishCameraCapture()
+            throw error
+        }
+    }
+
+    private fun finishCameraCapture() {
+        cameraCapture?.file?.delete()
+        cameraCapture = null
     }
 
     private var session by mutableStateOf<JournalSession?>(null)
@@ -231,11 +263,27 @@ class MainActivity : ComponentActivity() {
         outState.putString("pending_export_format", pendingExportFormat.name)
         outState.putBoolean("pending_include_photos", pendingIncludePhotos)
         selectedExportUri?.let { outState.putString("selected_export_uri", it.toString()) }
+        cameraCapture?.let { capture ->
+            outState.putString("camera_uri", capture.uri.toString())
+            outState.putString("camera_file", capture.file.path)
+            outState.putString("camera_page", capture.replacementPageId)
+            capture.success?.let { outState.putBoolean("camera_success", it) }
+        }
         super.onSaveInstanceState(outState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            val uri = savedInstanceState.getString("camera_uri")
+            val file = savedInstanceState.getString("camera_file")
+            if (uri != null && file != null) {
+                cameraCapture = PendingCameraCapture(
+                    Uri.parse(uri), File(file), savedInstanceState.getString("camera_page"),
+                    if (savedInstanceState.containsKey("camera_success")) savedInstanceState.getBoolean("camera_success") else null,
+                )
+            }
+        }
         pendingExportFormat = savedInstanceState?.getString("pending_export_format")
             ?.let { runCatching { MarkdownExportFormat.valueOf(it) }.getOrNull() }
             ?: MarkdownExportFormat.COMBINED
@@ -253,6 +301,7 @@ class MainActivity : ComponentActivity() {
             SettingsRepository(applicationContext).settings.collect(::applyLockSettings)
         }
         setContent {
+            val navigationState = rememberSaveableStateHolder()
             val current = session
             if (unlocked.value && backupBusy) {
                 JournalTheme {
@@ -261,13 +310,17 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } else if (unlocked.value && current != null) {
-                JournalApp(current.entries, current.organization, current.capture, current.drafts,
-                    current.pageText, current.gratitude, onExport = ::requestExport,
-                    exportStatus = exportStatus.value,
-                    startDestination = if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home",
-                    onSaveBackup = { backupDestination.launch("MyJournal.mjbackup") },
-                    onRestoreBackup = { restoreSource.launch(arrayOf("*/*")) },
-                    backupNotice = backupNotice ?: lastBackupNotice())
+                navigationState.SaveableStateProvider("journal") {
+                    JournalApp(current.entries, current.organization, current.capture, current.drafts,
+                        current.pageText, current.gratitude, onExport = ::requestExport,
+                        exportStatus = exportStatus.value,
+                        cameraCapture = cameraCapture, launchCamera = ::launchCamera,
+                        finishCameraCapture = ::finishCameraCapture,
+                        startDestination = if (intent.getBooleanExtra(OPEN_GRATITUDE_EXTRA, false)) "gratitude" else "home",
+                        onSaveBackup = { backupDestination.launch("MyJournal.mjbackup") },
+                        onRestoreBackup = { restoreSource.launch(arrayOf("*/*")) },
+                        backupNotice = backupNotice ?: lastBackupNotice())
+                }
                 backupRequest?.let { request ->
                     var phrase by remember(request) { mutableStateOf("") }
                     var confirmation by remember(request) { mutableStateOf("") }
@@ -324,6 +377,7 @@ class MainActivity : ComponentActivity() {
         openFailed = false
         opening = lifecycleScope.launch {
             var pending: JournalSession? = null
+            val pendingCameraFile = cameraCapture?.file
             try {
                 withContext(Dispatchers.IO) {
                     val database = EncryptedJournalDatabase.open(applicationContext)
@@ -332,7 +386,8 @@ class MainActivity : ComponentActivity() {
                     current.drafts.migratePlaintext()
                     val unfinished = current.drafts.loadNew()
                     val photosCommitted = current.capture.recover(
-                        unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto)
+                        unfinished?.pages.orEmpty() + listOfNotNull(unfinished?.coverPhoto),
+                        pendingCameraFile
                     )
                     if (unfinished != null && (photosCommitted || current.entries.load(unfinished.id) != null)) {
                         current.drafts.clearNew()
@@ -366,11 +421,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
+internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
     drafts: DraftRepository, pageText: PageTextRepository, gratitude: GratitudeRepository,
     onExport: (MarkdownExportFormat, Boolean) -> Unit, exportStatus: String?,
     startDestination: String = "home",
-    onSaveBackup: () -> Unit, onRestoreBackup: () -> Unit, backupNotice: String?) {
+    onSaveBackup: () -> Unit, onRestoreBackup: () -> Unit, backupNotice: String?,
+    cameraCapture: PendingCameraCapture?, launchCamera: (String?) -> Unit, finishCameraCapture: () -> Unit) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
@@ -443,7 +499,8 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                     HomeScreen(entries, capture, onCapture = { nav.navigate("entries") }, onBrowse = { nav.navigate("entries") }, openEntry = { nav.navigate("entry/$it") })
                 }
                 composable("capture/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { backStack ->
-                    CaptureScreen(capture, entries, organization, drafts, backStack.arguments?.getString("mode") == "photo") { id -> nav.navigate("entry/$id") { popUpTo("home") } }
+                    CaptureScreen(capture, entries, organization, drafts, backStack.arguments?.getString("mode") == "photo",
+                        cameraCapture, launchCamera, finishCameraCapture) { id -> nav.navigate("entry/$id") { popUpTo("home") } }
                 }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, onPhotoEntry = { nav.navigate("capture/photo") }, onTypedEntry = { nav.navigate("capture/type") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("gratitude") { GratitudeScreen(gratitude) }
