@@ -390,7 +390,7 @@ fun JournalApp(entries: EntryRepository, organization: OrganizationRepository, c
                     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (currentRoute == "capture" || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks" || currentRoute == "settings") {
+                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks" || currentRoute == "settings") {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
                         Spacer(Modifier.weight(1f))

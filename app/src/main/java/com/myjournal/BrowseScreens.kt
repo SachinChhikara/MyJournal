@@ -205,8 +205,11 @@ internal fun EntryCard(entry: EntryEntity, entries: EntryRepository, capture: Ca
 
 @Composable
 fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEntry: (String) -> Unit) {
-    var month by remember { mutableStateOf(YearMonth.now()) }
-    var selectedDay by remember(month) { mutableIntStateOf(if (month == YearMonth.now()) LocalDate.now().dayOfMonth else 1) }
+    val today = LocalDate.now()
+    val currentMonth = YearMonth.from(today)
+    var displayedMonth by remember { mutableStateOf(currentMonth) }
+    val month = displayedMonth
+    var selectedDay by remember(month) { mutableIntStateOf(if (month == currentMonth) today.dayOfMonth else 1) }
     val entryFlow = remember(entries) { entries.observe() }
     val allEntries by produceState<List<EntryEntity>?>(null, entryFlow) { entryFlow.collect { value = it } }
     val monthEntries = remember(allEntries, month) { allEntries.orEmpty().filter { it.journalDate.startsWith(month.toString()) } }
@@ -220,10 +223,10 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
         Spacer(Modifier.height(20.dp))
         PaperCardSurface(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                JournalSoftButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous month" }) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
+                JournalSoftButton(onClick = { displayedMonth = displayedMonth.minusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous month" }) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
                 Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                JournalSoftButton(onClick = { month = month.plusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Next month" }) { Text("›", style = MaterialTheme.typography.headlineSmall) }
+                JournalSoftButton(onClick = { displayedMonth = displayedMonth.plusMonths(1) }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Next month" }) { Text("›", style = MaterialTheme.typography.headlineSmall) }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -240,8 +243,10 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
                         Box(Modifier.weight(1f).height(52.dp).padding(2.dp), contentAlignment = Alignment.Center) {
                             if (day > 0) {
                                 val active = day == selectedDay
+                                val date = month.atDay(day)
+                                val entryCount = monthEntries.count { it.journalDate == date.toString() }
                                 Surface(onClick = { selectedDay = day }, modifier = Modifier.fillMaxSize().semantics {
-                                    contentDescription = "${month.atDay(day).format(dateFormat)}, ${monthEntries.count { it.journalDate == month.atDay(day).toString() }} entries"
+                                    contentDescription = "${date.format(dateFormat)}, $entryCount entries"
                                     selected = active
                                 },
                                     shape = RoundedCornerShape(19.dp), color = if (active) Blush else Color.Transparent,
