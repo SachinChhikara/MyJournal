@@ -35,6 +35,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.navigation:navigation-compose:2.9.5")
     implementation("androidx.room:room-runtime:$room")
+    implementation("net.zetetic:sqlcipher-android:4.16.0")
     implementation("androidx.room:room-ktx:$room")
     ksp("androidx.room:room-compiler:$room")
     implementation("androidx.datastore:datastore-preferences:1.1.7")

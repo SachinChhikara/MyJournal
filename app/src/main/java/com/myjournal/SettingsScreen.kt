@@ -25,7 +25,8 @@ import java.time.format.DateTimeFormatter
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportFormat, Boolean) -> Unit, exportStatus: String?) {
+fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportFormat, Boolean) -> Unit, exportStatus: String?,
+    onSaveBackup: () -> Unit, onRestoreBackup: () -> Unit, backupNotice: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by produceState<JournalSettings?>(initialValue = null, key1 = repository) {
@@ -105,6 +106,13 @@ fun SettingsScreen(repository: SettingsRepository, onExport: (MarkdownExportForm
             }) {
                 Text("Gratitude time: ${LocalTime.of(current.gratitudeHour, current.gratitudeMinute).format(DateTimeFormatter.ofPattern("h:mm a"))}")
             }
+        }
+        PaperCardSurface(Modifier.fillMaxWidth()) {
+            Text("Encrypted backup", style = MaterialTheme.typography.titleLarge)
+            Text("Save your entries, photos, and drafts. On a new phone, select the backup and enter its passphrase.", color = MutedInk)
+            JournalPrimaryButton(onClick = onSaveBackup) { Text("Save encrypted backup") }
+            TextButton(onClick = onRestoreBackup) { Text("Restore encrypted backup") }
+            backupNotice?.let { JournalNotice(it) }
         }
         PaperCardSurface(Modifier.fillMaxWidth()) {
             Text("Export data", style = MaterialTheme.typography.titleLarge)
