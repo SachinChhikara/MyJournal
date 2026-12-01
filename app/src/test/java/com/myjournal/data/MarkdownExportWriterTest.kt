@@ -11,11 +11,11 @@ class MarkdownExportWriterTest {
     private val sample = ExportSnapshot(
         entries = listOf(
             ExportEntry("11111111-1111-1111-1111-111111111111", "2026-11-21", "A good day", "Journal body",
-                "Personal", listOf("Home"), "11111111-1111-1111-1111-111111111111-thumb.jpg",
+                listOf("Home", "Personal"), "11111111-1111-1111-1111-111111111111-thumb.jpg",
                 listOf(ExportPage("Text from page one", "11111111-1111-1111-1111-111111111111-image.jpg"),
                     ExportPage("", "33333333-3333-3333-3333-333333333333-image.jpg"))),
             ExportEntry("22222222-2222-2222-2222-222222222222", "2026-11-21", "A good day", "Second body",
-                null, emptyList(), null, emptyList())
+                emptyList(), null, emptyList())
         ),
         gratitude = listOf(ExportGratitude("2026-11-21", "A kind friend"))
     )
@@ -24,8 +24,8 @@ class MarkdownExportWriterTest {
         val output = ByteArrayOutputStream()
         MarkdownExportWriter.write(sample, MarkdownExportFormat.COMBINED, output)
         val text = output.toString(Charsets.UTF_8.name())
-        listOf("Journal body", "Second body", "Text from page one", "Notebook: Personal",
-            "Tags: Home", "A kind friend", "Photos are not included").forEach { assertTrue(text.contains(it)) }
+        listOf("Journal body", "Second body", "Text from page one",
+            "Tags: Home, Personal", "A kind friend", "Photos are not included").forEach { assertTrue(text.contains(it)) }
     }
 
     @Test fun separateFilesContainTheirOwnContent() {

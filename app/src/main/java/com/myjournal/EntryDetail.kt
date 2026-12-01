@@ -2,12 +2,9 @@ package com.myjournal
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,7 +51,6 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
     val editSnapshot = remember(id) { AtomicReference("" to "") }
     val savedSnapshot = remember(id) { AtomicReference("" to "") }
     val pageTextSnapshot = remember(id) { AtomicReference<Triple<String, String, String>?>(null) }
-    val notebooks by organization.notebooks().collectAsState(initial = emptyList())
     LaunchedEffect(id) {
         try {
             entry = entries.load(id)
@@ -182,19 +178,7 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
                         style = MaterialTheme.typography.bodyMedium, color = Ink)
                 }
             }
-            item {
-                Text("Notebook", color = MutedInk)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = entry?.notebookId == null,
-                        onClick = { scope.launch { entries.setNotebook(id, null); entry = entries.load(id) } },
-                        label = { Text("None") }, shape = CircleShape)
-                    notebooks.forEach { notebook ->
-                        FilterChip(selected = entry?.notebookId == notebook.id,
-                            onClick = { scope.launch { entries.setNotebook(id, notebook.id); entry = entries.load(id) } },
-                            label = { Text(notebook.name) }, shape = CircleShape)
-                    }
-                }
-            }
+            item { EntryTags(id, organization) }
             if (pages.isNotEmpty() && !photoEntry) item { Text("Paper pages", style = MaterialTheme.typography.titleMedium) }
             if (!photoEntry) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
                 PaperCardSurface(Modifier.fillMaxWidth()) {

@@ -35,6 +35,6 @@ Home opens a writing draft. Type an entry, or use the system camera, photo picke
 
 Images are accepted up to 30 MB and 16 megapixels (128–10,000 pixels per side), with sufficient free space for staging. Originals are orientation-normalized JPEG at quality 95; a separate edited image and a thumbnail of at most 1024 pixels are stored privately. The editor applies each crop and rotation from the normalized original. The app requests no camera or storage permission because capture and import use system activities.
 
-## Historical implementation milestone 3: browsing and notebooks
+## Browsing and tags
 
-Calendar browses saved entries month by month. Notebooks can be created from the Notebooks screen; an entry can be assigned to or removed from a notebook in its detail screen. Notebook pages show their saved entries. Deleted entries are excluded from both views. This is still a plaintext development build for fictional data only.
+Calendar browses saved entries month by month. The Tags screen lists tags with their saved entry counts and lets you create or delete tags. Open an entry to create, add, or remove its tags. Existing notebooks and memberships migrate to tags. Deleted entries are excluded from both browse views.

@@ -48,6 +48,7 @@ class EncryptedJournalTest {
                 photoRef = page.image
                 photoBytes = readJournalImage(capture.imageFile(photoRef))
                 DraftRepository(original).saveNew(WritingDraft(body = privateDraft))
+                OrganizationRepository(db).addTagToEntry(entry.id, "Fictional tag")
                 JournalBackup.save(original, Uri.fromFile(backup), phrase)
             }
             val oldPassword = EncryptedJournalDatabase.password(original)
@@ -71,6 +72,7 @@ class EncryptedJournalTest {
             EncryptedJournalDatabase.open(replacement).useJournal { db ->
                 assertEquals(privateText, EntryRepository(db).load(entry.id)?.body)
                 assertEquals(privateDraft, DraftRepository(replacement).loadNew()?.body)
+                assertEquals("Fictional tag", db.organization().tagsForEntry(entry.id).single().displayName)
                 val capture = CaptureRepository(replacement, EntryRepository(db))
                 assertArrayEquals(photoBytes, readJournalImage(capture.imageFile(photoRef)))
                 assertTrue(runCatching {

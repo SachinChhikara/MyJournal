@@ -35,3 +35,36 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_gratitude_notes_noteDate` ON `gratitude_notes` (`noteDate`)")
     }
 }
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.query("SELECT id, name FROM notebooks ORDER BY sortOrder, name, id").use { notebooks ->
+            while (notebooks.moveToNext()) {
+                val notebookId = notebooks.getString(0)
+                val name = notebooks.getString(1).trim()
+                if (name.isEmpty()) continue
+                val normalized = name.lowercase()
+                db.execSQL(
+                    "INSERT OR IGNORE INTO tags (id, nameNormalized, displayName) VALUES (?, ?, ?)",
+                    arrayOf(java.util.UUID.randomUUID().toString(), normalized, name)
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO entry_tags (entryId, tagId)
+                    SELECT e.id, t.id FROM entries e CROSS JOIN tags t
+                    WHERE e.notebookId = ? AND t.nameNormalized = ?
+                    """.trimIndent(),
+                    arrayOf(notebookId, normalized)
+                )
+            }
+        }
+    }
+}
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tags ADD COLUMN colour TEXT")
+        db.execSQL("ALTER TABLE tags ADD COLUMN description TEXT")
+        db.execSQL("ALTER TABLE tags ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+    }
+}

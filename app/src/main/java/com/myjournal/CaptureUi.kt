@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organization: OrganizationRepository,
+internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
     drafts: DraftRepository, startWithCamera: Boolean, cameraCapture: PendingCameraCapture?,
     launchCamera: (String?) -> Unit, finishCameraCapture: () -> Unit, onSaved: (String) -> Unit) {
     val context = LocalContext.current
@@ -62,7 +62,6 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var notebookId by remember { mutableStateOf<String?>(null) }
-    var notebookMenuOpen by remember { mutableStateOf(false) }
     var pages by remember { mutableStateOf<List<StagedPage>>(emptyList()) }
     var coverArt by remember { mutableStateOf<String?>(null) }
     var coverPhoto by remember { mutableStateOf<StagedPage?>(null) }
@@ -82,7 +81,6 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
     var turns by remember { mutableIntStateOf(0) }
     val latestDraft by rememberUpdatedState(WritingDraft(date, title, body, notebookId, pages, coverArt, coverPhoto, id = draftId))
     val latestLoaded by rememberUpdatedState(draftLoaded)
-    val notebooks by organization.notebooks().collectAsState(initial = emptyList())
     LaunchedEffect(drafts) {
         val restored = withContext(Dispatchers.IO) { drafts.loadNew() }
         if (restored != null) {
@@ -262,23 +260,6 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
                     onPickPhoto = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onRemovePhoto = { coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }; coverPhoto = null },
                     enabled = !busy)
-            }
-            item {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text("Notebook", color = MutedInk, modifier = Modifier.padding(end = 12.dp))
-                    Box {
-                        JournalSoftButton(onClick = { notebookMenuOpen = true }) {
-                            Text(notebooks.find { it.id == notebookId }?.name ?: "None")
-                            Text("⌄")
-                        }
-                        DropdownMenu(expanded = notebookMenuOpen, onDismissRequest = { notebookMenuOpen = false }) {
-                            DropdownMenuItem(text = { Text("None") }, onClick = { notebookId = null; notebookMenuOpen = false })
-                            notebooks.forEach { notebook ->
-                                DropdownMenuItem(text = { Text(notebook.name) }, onClick = { notebookId = notebook.id; notebookMenuOpen = false })
-                            }
-                        }
-                    }
-                }
             }
             if (pages.isNotEmpty() && !startWithCamera) item { Text("Attached pages", style = MaterialTheme.typography.titleMedium) }
             if (!startWithCamera) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->

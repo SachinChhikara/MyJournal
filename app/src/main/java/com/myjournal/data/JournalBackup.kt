@@ -153,7 +153,7 @@ internal object JournalBackup {
         destination.execSQL("ATTACH DATABASE ? AS source KEY ?", arrayOf(source.path, password))
         val version = destination.rawQuery("PRAGMA source.user_version", emptyArray<String>()).use {
             check(it.moveToFirst())
-            it.getInt(0).also { version -> check(version in 1..5) }
+            it.getInt(0).also { version -> check(version in 1..7) }
         }
         destination.rawQuery("SELECT sqlcipher_export('main', 'source')", emptyArray<String>()).use {
             check(it.moveToFirst())

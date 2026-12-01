@@ -47,30 +47,77 @@ class JournalDatabaseTest {
         assertEquals("flowers", entries.load(entry.id)?.coverArt)
         assertNull(entries.load(entry.id)?.coverImageRef)
     }
-    @Test fun foreignKeysAndTagNotebookAssociations() = runBlocking {
+    @Test fun tagsAreReusableAndCountsFollowSavedEntries() = runBlocking {
+        val entries = EntryRepository(db)
         val org = OrganizationRepository(db)
+        val first = entries.create(LocalDate.parse("2026-03-04"), "Sample")
+        val second = entries.create(LocalDate.parse("2026-03-05"), "Another sample")
+        org.addTagToEntry(first.id, "  Fictional notes  ")
+        org.addTagToEntry(first.id, "Travel")
+        org.addTagToEntry(second.id, "FICTIONAL NOTES")
+        val tags = org.observeEntryTags(first.id).first()
+        assertEquals(listOf("Fictional notes", "Travel"), tags.map { it.displayName })
+        val shared = tags.first()
+        assertEquals(listOf(second.id, first.id), org.observeTagEntries(shared.id).first().map { it.id })
+        assertEquals(listOf(2, 1), org.tagEntryCounts().first().map { it.entryCount })
+        assertTrue(entries.delete(second.id))
+        assertEquals(listOf(1, 1), org.tagEntryCounts().first().map { it.entryCount })
+        assertTrue(entries.restore(second.id))
+        org.setEntryTag(first.id, shared.id, selected = false)
+        assertEquals(listOf(second.id), org.observeTagEntries(shared.id).first().map { it.id })
+        assertEquals(first, entries.load(first.id))
+    }
+
+    @Test fun deletingTagRemovesAssignmentsAndKeepsEntries() = runBlocking {
+        val entries = EntryRepository(db)
+        val org = OrganizationRepository(db)
+        val tag = org.addTag("  Travel  ")
+        assertEquals(tag, org.addTag("TRAVEL"))
+        assertEquals(0, org.tagEntryCounts().first().single().entryCount)
+        val entry = entries.create(LocalDate.parse("2026-03-04"), "Sample")
+        org.setEntryTag(entry.id, tag.id, selected = true)
+        org.addTagToEntry(entry.id, "Family")
+        org.deleteTag(tag.id)
+        assertEquals(listOf("Family"), org.tags().first().map { it.displayName })
+        assertEquals(listOf("Family"), org.observeEntryTags(entry.id).first().map { it.displayName })
+        assertEquals(entry, entries.load(entry.id))
+    }
+
+    @Test fun tagDetailsAreVisibleThroughExistingAssignments() = runBlocking {
+        val org = OrganizationRepository(db)
+        val entry = EntryRepository(db).create(LocalDate.parse("2026-03-04"), "Sample")
+        org.addTagToEntry(entry.id, "Travel", colour = "terracotta")
+        val tag = org.observeEntryTags(entry.id).first().single()
+        assertEquals("terracotta", tag.colour)
+        org.updateTag(tag.id, "  Road Trips  ", "blue", "  Trips to remember  ", pinned = true)
+        val updated = tag.copy(
+            displayName = "Road Trips", nameNormalized = "road trips",
+            colour = "blue", description = "Trips to remember", pinned = true
+        )
+        assertEquals(updated, org.observeEntryTags(entry.id).first().single())
+        assertEquals(updated, org.tagEntryCounts().first().single().tag)
+        org.addTag("Family")
+        assertTrue(runCatching { org.updateTag(tag.id, " FAMILY ", null, null, pinned = false) }.isFailure)
+        assertEquals(updated, org.observeEntryTags(entry.id).first().single())
+        org.updateTag(tag.id, "Travel", null, " ", pinned = false)
+        assertEquals(tag.copy(colour = null), org.observeEntryTags(entry.id).first().single())
+    }
+
+    @Test fun oldDraftNotebookBecomesTagWhenSaved() = runBlocking {
         val notebook = FictionalFixtures.notebook()
         db.organization().insertNotebook(notebook)
-        val tag = org.addTag("Fictional")
-        val entry = EntryRepository(db).create(LocalDate.parse("2026-02-01"), FictionalFixtures.entry().title, notebook.id)
-        org.tagEntry(entry.id, tag.id)
-        assertEquals(entry.id, org.entriesInNotebook(notebook.id).single().id)
-        assertEquals(tag.id, db.entries().withTags(entry.id)!!.tags.single().id)
-        assertEquals(entry.id, org.entriesWithTag(tag.id).single().id)
-        try { org.tagEntry("missing", tag.id); fail("Foreign key not enforced") } catch (_: android.database.sqlite.SQLiteConstraintException) { }
-    }
-    @Test fun notebookAssignmentAndRemovalPreserveEntry() = runBlocking {
-        val entries = EntryRepository(db) { 200L }
         val org = OrganizationRepository(db)
-        val notebook = org.addNotebook("  Fictional notes  ")
-        val entry = entries.create(LocalDate.parse("2026-03-04"), "Sample")
-        assertEquals("Fictional notes", notebook.name)
-        assertTrue(entries.setNotebook(entry.id, notebook.id))
-        assertEquals(entry.id, org.entriesInNotebook(notebook.id).single().id)
-        assertTrue(entries.setNotebook(entry.id, null))
-        assertTrue(org.entriesInNotebook(notebook.id).isEmpty())
-        assertNotNull(entries.load(entry.id))
+        val tag = org.addTag(notebook.name)
+        org.updateTag(tag.id, "Renamed tag", null, null, pinned = false)
+        val entries = EntryRepository(db)
+        val entry = entries.create(LocalDate.parse("2026-03-04"), "Sample", notebook.id)
+        assertNull(entry.notebookId)
+        assertEquals("Renamed tag", db.organization().tagsForEntry(entry.id).single().displayName)
+        org.deleteTag(tag.id)
+        val second = entries.create(LocalDate.parse("2026-03-05"), "Another sample", notebook.id)
+        assertTrue(db.organization().tagsForEntry(second.id).isEmpty())
     }
+
     @Test fun searchFindsWritingAndExcludesDeletedEntries() = runBlocking {
         val entries = EntryRepository(db)
         val found = entries.create(LocalDate.parse("2026-11-04"), "Quiet morning")
