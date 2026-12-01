@@ -274,14 +274,18 @@ fun TagScreen(id: String, organization: OrganizationRepository, entryRepository:
     val tags by tagFlow.collectAsState(initial = emptyList())
     val tagEntries = remember(organization, id) { organization.observeTagEntries(id) }
     val entries by tagEntries.collectAsState(initial = emptyList())
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text(tags.find { it.id == id }?.displayName ?: "Tag", style = MaterialTheme.typography.headlineLarge)
-        Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", color = MutedInk)
-        Spacer(Modifier.height(18.dp))
-        if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) { Text("No entries with this tag yet.", color = MutedInk) }
+    Column(Modifier.fillMaxSize().padding(vertical = 20.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Text(tags.find { it.id == id }?.displayName ?: "Tag", style = MaterialTheme.typography.headlineLarge)
+            Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", color = MutedInk)
+            Spacer(Modifier.height(18.dp))
+            if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) {
+                Text("No entries with this tag yet.", color = MutedInk)
+            }
+        }
         LazyColumn(
             modifier = Modifier.weight(1f).fadeScrollEdges(),
-            contentPadding = PaddingValues(top = 12.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(entries, key = { it.id }) { EntryCard(it, entryRepository, capture, openEntry) }
