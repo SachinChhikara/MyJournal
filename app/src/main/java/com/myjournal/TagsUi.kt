@@ -65,7 +65,11 @@ internal fun TagsScreen(organization: OrganizationRepository, openTag: (String) 
         if (list.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) {
             Text("No tags yet.", color = MutedInk)
         }
-        LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fadeScrollEdges(),
+            contentPadding = PaddingValues(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             items(list, key = { it.tag.id }) { item ->
                 Surface(
                     onClick = { openTag(item.tag.id) },
