@@ -14,7 +14,14 @@ data class EntryEntity(@PrimaryKey val id: String, val journalDate: String, val 
 data class PageImageEntity(@PrimaryKey val id: String, val entryId: String, val position: Int, val imageRef: String, val originalRef: String, val thumbnailRef: String, val width: Int, val height: Int, val source: String, val imageRevision: Long = 0)
 
 @Entity(tableName = "tags", indices = [Index(value = ["nameNormalized"], unique = true)])
-data class TagEntity(@PrimaryKey val id: String, val nameNormalized: String, val displayName: String)
+data class TagEntity(
+    @PrimaryKey val id: String,
+    val nameNormalized: String,
+    val displayName: String,
+    val colour: String? = null,
+    val description: String? = null,
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false
+)
 
 @Entity(tableName = "entry_tags", primaryKeys = ["entryId", "tagId"], foreignKeys = [ForeignKey(entity = EntryEntity::class, parentColumns = ["id"], childColumns = ["entryId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)], indices = [Index("tagId")])
 data class EntryTagEntity(val entryId: String, val tagId: String)
@@ -79,6 +86,8 @@ interface PageDao {
 interface OrganizationDao {
     @Insert suspend fun insertNotebook(notebook: NotebookEntity)
     @Insert suspend fun insertTag(tag: TagEntity)
+    @Query("UPDATE tags SET colour = :colour, description = :description, pinned = :pinned WHERE id = :id")
+    suspend fun updateTag(id: String, colour: String?, description: String?, pinned: Boolean): Int
     @Query("DELETE FROM tags WHERE id = :id") suspend fun deleteTag(id: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun associate(link: EntryTagEntity)
     @Query("DELETE FROM entry_tags WHERE entryId = :entryId AND tagId = :tagId")
@@ -108,7 +117,7 @@ interface ReflectionDao {
     @Query("SELECT * FROM reflections WHERE weekStartDate = :date ORDER BY createdAt") suspend fun forWeek(date: String): List<ReflectionEntity>
 }
 
-@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class, GratitudeNoteEntity::class], version = 6, exportSchema = true)
+@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class, GratitudeNoteEntity::class], version = 7, exportSchema = true)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun pages(): PageDao

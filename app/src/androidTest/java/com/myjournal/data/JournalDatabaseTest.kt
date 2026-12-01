@@ -83,6 +83,20 @@ class JournalDatabaseTest {
         assertEquals(entry, entries.load(entry.id))
     }
 
+    @Test fun tagDetailsAreVisibleThroughExistingAssignments() = runBlocking {
+        val org = OrganizationRepository(db)
+        val entry = EntryRepository(db).create(LocalDate.parse("2026-03-04"), "Sample")
+        org.addTagToEntry(entry.id, "Travel", colour = "terracotta")
+        val tag = org.observeEntryTags(entry.id).first().single()
+        assertEquals("terracotta", tag.colour)
+        org.updateTag(tag.id, "blue", "  Trips to remember  ", pinned = true)
+        val updated = tag.copy(colour = "blue", description = "Trips to remember", pinned = true)
+        assertEquals(updated, org.observeEntryTags(entry.id).first().single())
+        assertEquals(updated, org.tagEntryCounts().first().single().tag)
+        org.updateTag(tag.id, null, " ", pinned = false)
+        assertEquals(tag.copy(colour = null), org.observeEntryTags(entry.id).first().single())
+    }
+
     @Test fun oldDraftNotebookBecomesTagWhenSaved() = runBlocking {
         val notebook = FictionalFixtures.notebook()
         db.organization().insertNotebook(notebook)

@@ -274,10 +274,17 @@ fun TagScreen(id: String, organization: OrganizationRepository, entryRepository:
     val tags by tagFlow.collectAsState(initial = emptyList())
     val tagEntries = remember(organization, id) { organization.observeTagEntries(id) }
     val entries by tagEntries.collectAsState(initial = emptyList())
+    val tag = tags.find { it.id == id }
     Column(Modifier.fillMaxSize().padding(vertical = 20.dp)) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Text(tags.find { it.id == id }?.displayName ?: "Tag", style = MaterialTheme.typography.headlineLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                TagDot(tag?.colour)
+                Text(tag?.displayName ?: "Tag", style = MaterialTheme.typography.headlineLarge)
+            }
             Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", color = MutedInk)
+            tag?.description?.let {
+                Text(it, modifier = Modifier.padding(top = 8.dp), color = MutedInk, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(18.dp))
             if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) {
                 Text("No entries with this tag yet.", color = MutedInk)

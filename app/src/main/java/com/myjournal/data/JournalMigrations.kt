@@ -60,3 +60,11 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         }
     }
 }
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tags ADD COLUMN colour TEXT")
+        db.execSQL("ALTER TABLE tags ADD COLUMN description TEXT")
+        db.execSQL("ALTER TABLE tags ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+    }
+}

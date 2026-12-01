@@ -31,10 +31,11 @@ class MigrationHarnessTest {
                 db.execSQL("INSERT INTO entry_tags VALUES ('saved', 'existing')")
             }
             val migrated = Room.databaseBuilder(context, JournalDatabase::class.java, name)
-                .addMigrations(MIGRATION_5_6).build()
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7).build()
             migrated.useJournal { db ->
                 val organization = db.organization()
-                assertEquals("existing", organization.tagsForEntry("saved").single().id)
+                val existing = organization.tagsForEntry("saved").single()
+                assertEquals(TagEntity("existing", "café", "Café"), existing)
                 assertEquals("Travel", organization.tagsForEntry("deleted").single().displayName)
                 assertEquals("Saved", db.entries().get("saved")?.body)
             }
@@ -49,9 +50,9 @@ class MigrationHarnessTest {
         openSchema(context, name, 3).use { db ->
             db.execSQL("INSERT INTO entries (id,journalDate,title,createdAt,updatedAt,notebookId,kind,deletedAt,revision,body) VALUES ('before-cover','2026-11-04','Saved writing',1,1,NULL,'JOURNAL',NULL,0,'A note')")
         }
-        val migrated = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+        val migrated = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
         try {
-            assertEquals(6, migrated.openHelper.readableDatabase.version)
+            assertEquals(7, migrated.openHelper.readableDatabase.version)
             runBlocking {
                 val entry = EntryRepository(migrated).load("before-cover")!!
                 assertEquals("A note", entry.body)
@@ -66,14 +67,14 @@ class MigrationHarnessTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val name = "migration-harness.db"
             context.deleteDatabase(name)
-            val first = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+            val first = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
             val id = try {
-                assertEquals(6, first.openHelper.readableDatabase.version)
+                assertEquals(7, first.openHelper.readableDatabase.version)
                 EntryRepository(first).create(LocalDate.parse("2026-01-01"), "Fictional persisted entry").id
             } finally { first.close() }
-            val second = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+            val second = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
             try {
-                assertEquals(6, second.openHelper.readableDatabase.version)
+                assertEquals(7, second.openHelper.readableDatabase.version)
                 assertEquals("Fictional persisted entry", EntryRepository(second).load(id)?.title)
             } finally { second.close() }
             context.deleteDatabase(name)
@@ -86,9 +87,9 @@ class MigrationHarnessTest {
         openSchema(context, name, 1).use { db ->
             db.execSQL("INSERT INTO entries (id,journalDate,title,createdAt,updatedAt,notebookId,kind,deletedAt,revision) VALUES ('fictional','2026-01-01','Fictional',1,1,NULL,'JOURNAL',NULL,0)")
         }
-        val migrated = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+        val migrated = Room.databaseBuilder(context, JournalDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
         try {
-            assertEquals(6, migrated.openHelper.readableDatabase.version)
+            assertEquals(7, migrated.openHelper.readableDatabase.version)
             runBlocking { assertEquals("Fictional", EntryRepository(migrated).load("fictional")?.title) }
         } finally { migrated.close() }
         context.deleteDatabase(name)

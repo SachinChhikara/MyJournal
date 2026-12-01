@@ -68,7 +68,7 @@ internal object EncryptedJournalDatabase {
                     override fun onOpen(db: SQLiteDatabase) = callback.onOpen(db)
                 }
             }
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
 
     internal fun password(context: Context): String {
@@ -103,7 +103,7 @@ internal object EncryptedJournalDatabase {
             database.execSQL("ATTACH DATABASE ? AS legacy KEY ''", arrayOf(source.path))
             val version = database.rawQuery("PRAGMA legacy.user_version", null).use {
                 check(it.moveToFirst())
-                it.getInt(0).also { version -> check(version in 1..6) }
+                it.getInt(0).also { version -> check(version in 1..7) }
             }
             database.rawQuery("SELECT sqlcipher_export('main', 'legacy')", null).use {
                 check(it.moveToFirst())

@@ -56,13 +56,20 @@ class OrganizationRepository(private val db: JournalDatabase) {
     fun tagEntryCounts() = organization.tagEntryCounts()
     fun observeTagEntries(id: String) = organization.observeTagEntries(id)
 
-    suspend fun addTag(name: String): TagEntity = db.withTransaction { findOrCreateTag(name) }
+    suspend fun addTag(name: String, colour: String? = null, description: String? = null, pinned: Boolean = false): TagEntity =
+        db.withTransaction { findOrCreateTag(name, colour, description, pinned) }
+
+    suspend fun updateTag(id: String, colour: String?, description: String?, pinned: Boolean) {
+        check(organization.updateTag(id, colour, description?.trim()?.takeIf { it.isNotEmpty() }, pinned) == 1) {
+            "Tag is unavailable"
+        }
+    }
 
     suspend fun deleteTag(id: String) = organization.deleteTag(id)
 
-    suspend fun addTagToEntry(entryId: String, name: String) = db.withTransaction {
+    suspend fun addTagToEntry(entryId: String, name: String, colour: String? = null) = db.withTransaction {
         checkActiveEntry(entryId)
-        organization.associate(EntryTagEntity(entryId, findOrCreateTag(name).id))
+        organization.associate(EntryTagEntity(entryId, findOrCreateTag(name, colour).id))
     }
 
     suspend fun setEntryTag(entryId: String, tagId: String, selected: Boolean) = db.withTransaction {
@@ -76,12 +83,20 @@ class OrganizationRepository(private val db: JournalDatabase) {
         check(entry != null && entry.deletedAt == null) { "Entry is unavailable" }
     }
 
-    private suspend fun findOrCreateTag(name: String): TagEntity {
+    private suspend fun findOrCreateTag(
+        name: String,
+        colour: String?,
+        description: String? = null,
+        pinned: Boolean = false
+    ): TagEntity {
         val clean = name.trim()
         require(clean.isNotEmpty())
         val normalized = clean.lowercase()
         return organization.tagByName(normalized)
-            ?: TagEntity(UUID.randomUUID().toString(), normalized, clean).also { organization.insertTag(it) }
+            ?: TagEntity(
+                UUID.randomUUID().toString(), normalized, clean, colour,
+                description?.trim()?.takeIf { it.isNotEmpty() }, pinned
+            ).also { organization.insertTag(it) }
     }
 }
 
