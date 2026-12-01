@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -50,8 +51,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organization: OrganizationRepository,
-    drafts: DraftRepository, startWithCamera: Boolean, onSaved: (String) -> Unit) {
+internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organization: OrganizationRepository,
+    drafts: DraftRepository, startWithCamera: Boolean, cameraCapture: PendingCameraCapture?,
+    launchCamera: (String?) -> Unit, finishCameraCapture: () -> Unit, onSaved: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -72,9 +74,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
     var selected by remember { mutableIntStateOf(-1) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var cameraTarget by remember { mutableStateOf<Pair<Uri, File>?>(null) }
-    var initialCameraOpened by remember { mutableStateOf(false) }
-    var retakeIndex by remember { mutableIntStateOf(-1) }
+    var initialCameraOpened by rememberSaveable { mutableStateOf(false) }
     var left by remember { mutableFloatStateOf(0f) }
     var right by remember { mutableFloatStateOf(0f) }
     var top by remember { mutableFloatStateOf(0f) }
@@ -106,7 +106,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                 withContext(Dispatchers.IO) {
                     if (!committed.get()) drafts.saveNew(WritingDraft(date, title, body, notebookId, pages, coverArt, coverPhoto, id = draftId))
                 }
-                draftStatus = if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) "Draft saved" else ""
+                draftStatus = if (latestDraft.hasContent) "Draft saved" else ""
             } catch (error: Exception) { draftStatus = "Draft could not be saved" }
         }
     }
@@ -131,24 +131,39 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
         }
     }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val target = cameraTarget
-        if (success && target != null) {
-            busy = true
-            scope.launch {
-                try {
-                    val replacement = capture.stage(target.first, "CAMERA")
-                    val old = pages.getOrNull(retakeIndex)
-                    if (old == null) pages = pages + replacement
-                    else {
-                        pages = pages.toMutableList().also { it[retakeIndex] = replacement }
-                    }
+    fun openCamera(replacementPageId: String? = null) {
+        try {
+            launchCamera(replacementPageId)
+        } catch (error: Exception) {
+            message = error.message ?: "Camera unavailable"
+        }
+    }
+
+    LaunchedEffect(cameraCapture, draftLoaded) {
+        val result = cameraCapture ?: return@LaunchedEffect
+        val success = result.success ?: return@LaunchedEffect
+        if (!draftLoaded) return@LaunchedEffect
+        busy = true
+        try {
+            if (success) {
+                val replacement = capture.stage(result.uri, "CAMERA")
+                val old = pages.find { it.id == result.replacementPageId }
+                pages = if (old == null) pages + replacement else pages.map {
+                    if (it.id == old.id) replacement else it
                 }
-                catch (error: Exception) { message = error.message ?: "Could not capture image" }
-                finally { target.second.delete(); retakeIndex = -1; busy = false }
+                drafts.saveNew(latestDraft.copy(pages = pages))
+                old?.let { capture.discardNow(listOf(it)) }
+            } else {
+                message = "Camera cancelled or unavailable"
             }
-        } else { message = "Camera cancelled or unavailable"; target?.second?.delete(); retakeIndex = -1 }
-        cameraTarget = null
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            message = error.message ?: "Could not capture image"
+        } finally {
+            busy = false
+        }
+        finishCameraCapture()
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importUris(it, "PHOTO_PICKER") }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -170,8 +185,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
     LaunchedEffect(draftLoaded, startWithCamera) {
         if (draftLoaded && startWithCamera && !initialCameraOpened) {
             initialCameraOpened = true
-            try { capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
-            catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
+            if (cameraCapture == null) openCamera()
         }
     }
 
@@ -204,8 +218,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                         TextButton(enabled = !busy, onClick = { selected = index }) { Text("Crop / rotate") }
                         TextButton(enabled = !busy, onClick = {
-                            try { retakeIndex = index; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
-                            catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; retakeIndex = -1; message = error.message ?: "Camera unavailable" }
+                            openCamera(page.id)
                         }) { Text("Retake") }
                         TextButton(enabled = index > 0 && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index - 1]; it[index - 1] = page } }) { Text("Up") }
                         TextButton(enabled = index < pages.lastIndex && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index + 1]; it[index + 1] = page } }) { Text("Down") }
@@ -216,8 +229,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
             if (startWithCamera) item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     JournalSoftButton(enabled = !busy, onClick = {
-                        try { retakeIndex = -1; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
-                        catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
+                        openCamera()
                     }) { Text("＋ Add page") }
                     JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ Photos") }
                     JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
@@ -234,8 +246,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         JournalSoftButton(enabled = !busy, onClick = {
-                            try { retakeIndex = -1; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
-                            catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; message = error.message ?: "Camera unavailable" }
+                            openCamera()
                         }) { Text("＋ Camera") }
                         JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ Photos") }
                         JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
@@ -283,8 +294,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
                         }
                         Row {
                             TextButton(enabled = !busy, onClick = {
-                                try { retakeIndex = index; capture.cameraUri().also { cameraTarget = it; camera.launch(it.first) } }
-                                catch (error: Exception) { cameraTarget?.second?.delete(); cameraTarget = null; retakeIndex = -1; message = error.message ?: "Camera unavailable" }
+                                openCamera(page.id)
                             }) { Text("Retake") }
                             TextButton(enabled = !busy, onClick = { scope.launch { capture.discard(listOf(page)); pages = pages - page } }) { Text("Remove") }
                         }
@@ -297,7 +307,7 @@ fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository, organiza
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            if (title.isNotBlank() || body.isNotBlank() || pages.isNotEmpty()) {
+            if (latestDraft.hasContent) {
                 JournalSoftButton(enabled = !busy, onClick = { confirmDiscard = true }) { Text("Discard draft") }
             }
         }
