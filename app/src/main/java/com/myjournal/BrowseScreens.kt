@@ -279,7 +279,11 @@ fun TagScreen(id: String, organization: OrganizationRepository, entryRepository:
         Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", color = MutedInk)
         Spacer(Modifier.height(18.dp))
         if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) { Text("No entries with this tag yet.", color = MutedInk) }
-        LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fadeScrollEdges(),
+            contentPadding = PaddingValues(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             items(entries, key = { it.id }) { EntryCard(it, entryRepository, capture, openEntry) }
         }
     }
