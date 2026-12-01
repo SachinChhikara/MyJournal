@@ -6,15 +6,24 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
 class EntryRepository(private val db: JournalDatabase, private val clock: () -> Long = System::currentTimeMillis) {
+    private suspend fun applyLegacyDraftTag(entryId: String, notebookId: String?) {
+        val organization = db.organization()
+        val name = notebookId?.let { organization.legacyNotebookName(it) } ?: return
+        // Migration created the tag. Saving an old draft should never recreate a deleted tag.
+        val tag = organization.tagByName(name.trim().lowercase()) ?: return
+        organization.associate(EntryTagEntity(entryId, tag.id))
+    }
+
     fun observe(): Flow<List<EntryEntity>> = db.entries().observeAll()
     fun search(query: String): Flow<List<EntryEntity>> = db.entries().search(query.trim())
     suspend fun create(date: LocalDate, title: String?, notebookId: String? = null, body: String = "",
-        id: String = UUID.randomUUID().toString(), coverArt: String? = null, coverImageRef: String? = null): EntryEntity {
+        id: String = UUID.randomUUID().toString(), coverArt: String? = null, coverImageRef: String? = null): EntryEntity = db.withTransaction {
         val now = clock()
         val entry = EntryEntity(id, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() },
-            now, now, notebookId, "JOURNAL", body = body, coverArt = coverArt, coverImageRef = coverImageRef)
+            now, now, null, "JOURNAL", body = body, coverArt = coverArt, coverImageRef = coverImageRef)
         db.entries().insert(entry)
-        return entry
+        applyLegacyDraftTag(entry.id, notebookId)
+        entry
     }
     suspend fun load(id: String) = db.entries().get(id)
     suspend fun range(start: LocalDate, end: LocalDate) = db.entries().inDateRange(start.toString(), end.toString())
@@ -22,7 +31,6 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
     suspend fun saveBody(id: String, body: String, expectedRevision: Long): Boolean = db.entries().updateBody(id, body, clock(), expectedRevision) == 1
     suspend fun saveContent(id: String, title: String?, body: String, expectedRevision: Long): Boolean =
         db.entries().updateContent(id, title?.trim()?.takeIf { it.isNotEmpty() }, body, clock(), expectedRevision) == 1
-    suspend fun setNotebook(id: String, notebookId: String?): Boolean = db.entries().setNotebook(id, notebookId, clock()) == 1
     suspend fun delete(id: String): Boolean = db.entries().softDelete(id, clock()) == 1
     suspend fun restore(id: String): Boolean = db.entries().restore(id, clock()) == 1
     suspend fun pages(entryId: String) = db.pages().forEntry(entryId)
@@ -32,26 +40,49 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
         require(pages.isNotEmpty())
         val now = clock()
         val entry = EntryEntity(pages.first().entryId, date.toString(), title?.trim()?.takeIf { it.isNotEmpty() },
-            now, now, notebookId, "JOURNAL", body = body, coverArt = coverArt, coverImageRef = coverImageRef)
+            now, now, null, "JOURNAL", body = body, coverArt = coverArt, coverImageRef = coverImageRef)
         db.entries().insert(entry)
+        applyLegacyDraftTag(entry.id, notebookId)
         pages.forEachIndexed { index, page -> db.pages().insert(page.copy(position = index)) }
         entry
     }
 }
 
 class OrganizationRepository(private val db: JournalDatabase) {
-    fun notebooks() = db.organization().notebooks()
-    fun tags() = db.organization().tags()
-    suspend fun addNotebook(name: String, color: Int? = null, order: Int = 0): NotebookEntity {
+    private val organization = db.organization()
+
+    fun tags() = organization.tags()
+    fun observeEntryTags(entryId: String) = organization.observeEntryTags(entryId)
+    fun tagEntryCounts() = organization.tagEntryCounts()
+    fun observeTagEntries(id: String) = organization.observeTagEntries(id)
+
+    suspend fun addTag(name: String): TagEntity = db.withTransaction { findOrCreateTag(name) }
+
+    suspend fun deleteTag(id: String) = organization.deleteTag(id)
+
+    suspend fun addTagToEntry(entryId: String, name: String) = db.withTransaction {
+        checkActiveEntry(entryId)
+        organization.associate(EntryTagEntity(entryId, findOrCreateTag(name).id))
+    }
+
+    suspend fun setEntryTag(entryId: String, tagId: String, selected: Boolean) = db.withTransaction {
+        checkActiveEntry(entryId)
+        if (selected) organization.associate(EntryTagEntity(entryId, tagId))
+        else organization.dissociate(entryId, tagId)
+    }
+
+    private suspend fun checkActiveEntry(entryId: String) {
+        val entry = db.entries().get(entryId)
+        check(entry != null && entry.deletedAt == null) { "Entry is unavailable" }
+    }
+
+    private suspend fun findOrCreateTag(name: String): TagEntity {
         val clean = name.trim()
         require(clean.isNotEmpty())
-        return NotebookEntity(UUID.randomUUID().toString(), clean, color, order).also { db.organization().insertNotebook(it) }
+        val normalized = clean.lowercase()
+        return organization.tagByName(normalized)
+            ?: TagEntity(UUID.randomUUID().toString(), normalized, clean).also { organization.insertTag(it) }
     }
-    suspend fun addTag(name: String) = TagEntity(UUID.randomUUID().toString(), name.trim().lowercase(), name.trim()).also { db.organization().insertTag(it) }
-    suspend fun tagEntry(entryId: String, tagId: String) = db.organization().associate(EntryTagEntity(entryId, tagId))
-    fun observeNotebookEntries(id: String) = db.organization().observeNotebookEntries(id)
-    suspend fun entriesInNotebook(id: String) = db.organization().notebookEntries(id)
-    suspend fun entriesWithTag(id: String) = db.organization().tagEntries(id)
 }
 
 class ReflectionRepository(private val db: JournalDatabase) {

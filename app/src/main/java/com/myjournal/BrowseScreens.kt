@@ -5,15 +5,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -37,7 +33,6 @@ import com.myjournal.data.EntryEntity
 import com.myjournal.data.EntryRepository
 import com.myjournal.data.CaptureRepository
 import com.myjournal.data.PageImageEntity
-import com.myjournal.data.NotebookEntity
 import com.myjournal.data.OrganizationRepository
 import java.time.LocalDate
 import java.time.YearMonth
@@ -273,77 +268,17 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
     }
 }
 
-private val coverColors = listOf(Color(0xFF52634C), Color(0xFFD8C6AC), Color(0xFF6F7D75), Color(0xFF77543D))
-
 @Composable
-fun NotebooksScreen(organization: OrganizationRepository, openNotebook: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val notebookFlow = remember(organization) { organization.notebooks() }
-    val notebooks by notebookFlow.collectAsState(initial = emptyList())
-    var showCreate by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(18.dp))
-        Text("Notebooks", style = MaterialTheme.typography.headlineLarge)
-        Text("A little home for every chapter.", color = MutedInk)
-        Spacer(Modifier.height(20.dp))
-        if (notebooks.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) {
-            Text("Your shelf is waiting", style = MaterialTheme.typography.titleLarge)
-            Text("Create a notebook and place your saved entries inside.", color = MutedInk)
-        }
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fadeScrollEdges(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(notebooks, key = { it.id }) { notebook ->
-                NotebookCover(notebook, coverColors[notebooks.indexOf(notebook) % coverColors.size], notebooks.indexOf(notebook)) { openNotebook(notebook.id) }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        JournalPrimaryButton(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth().height(60.dp)) {
-            Text("＋  New notebook", style = MaterialTheme.typography.titleMedium)
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-    if (showCreate) AlertDialog(onDismissRequest = { showCreate = false },
-        title = { Text("New notebook") },
-        text = { OutlinedTextField(name, { name = it }, label = { Text("Notebook name") }, singleLine = true) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
-            scope.launch { organization.addNotebook(name); name = ""; showCreate = false }
-        }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } })
-}
-
-@Composable
-private fun NotebookCover(notebook: NotebookEntity, cover: Color, index: Int, onClick: () -> Unit) {
-    val lightText = cover != coverColors[1]
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = cover,
-        shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth().height(212.dp)) {
-        Box {
-            Canvas(Modifier.fillMaxHeight().width(10.dp)) {
-                drawRect(Ink.copy(alpha = .22f))
-                drawLine(PaperCard.copy(alpha = .25f), androidx.compose.ui.geometry.Offset(size.width - 2.dp.toPx(), 0f),
-                    androidx.compose.ui.geometry.Offset(size.width - 2.dp.toPx(), size.height), 1.dp.toPx())
-            }
-            if (index % 2 == 0) PaintedSprig(Modifier.align(Alignment.BottomEnd).width(116.dp).height(132.dp).graphicsLayer(alpha = .82f))
-            else BotanicalSprig(Modifier.align(Alignment.BottomEnd).width(106.dp).height(112.dp),
-                if (lightText) Color(0xFFE9D4A7).copy(alpha = .7f) else Sage.copy(alpha = .65f))
-            Text(notebook.name, modifier = Modifier.align(Alignment.TopCenter).padding(22.dp),
-                style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
-                maxLines = 3, overflow = TextOverflow.Ellipsis, color = if (lightText) PaperCard else Ink)
-        }
-    }
-}
-
-@Composable
-fun NotebookScreen(id: String, organization: OrganizationRepository, entryRepository: EntryRepository, capture: CaptureRepository, openEntry: (String) -> Unit) {
-    val notebookFlow = remember(organization) { organization.notebooks() }
-    val notebooks by notebookFlow.collectAsState(initial = emptyList())
-    val notebookEntries = remember(id) { organization.observeNotebookEntries(id) }
-    val entries by notebookEntries.collectAsState(initial = emptyList())
+fun TagScreen(id: String, organization: OrganizationRepository, entryRepository: EntryRepository, capture: CaptureRepository, openEntry: (String) -> Unit) {
+    val tagFlow = remember(organization) { organization.tags() }
+    val tags by tagFlow.collectAsState(initial = emptyList())
+    val tagEntries = remember(organization, id) { organization.observeTagEntries(id) }
+    val entries by tagEntries.collectAsState(initial = emptyList())
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text(notebooks.find { it.id == id }?.name ?: "Notebook", style = MaterialTheme.typography.headlineLarge)
+        Text(tags.find { it.id == id }?.displayName ?: "Tag", style = MaterialTheme.typography.headlineLarge)
         Text("${entries.size} ${if (entries.size == 1) "entry" else "entries"}", color = MutedInk)
         Spacer(Modifier.height(18.dp))
-        if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) { Text("No pages in this notebook yet.", color = MutedInk) }
+        if (entries.isEmpty()) PaperCardSurface(Modifier.fillMaxWidth()) { Text("No entries with this tag yet.", color = MutedInk) }
         LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(entries, key = { it.id }) { EntryCard(it, entryRepository, capture, openEntry) }
         }

@@ -22,7 +22,6 @@ data class ExportEntry(
     val date: String,
     val title: String?,
     val body: String,
-    val notebook: String?,
     val tags: List<String>,
     val coverPhotoRef: String?,
     val pages: List<ExportPage>
@@ -37,11 +36,9 @@ data class ExportSnapshot(val entries: List<ExportEntry>, val gratitude: List<Ex
 class MarkdownExportRepository(private val context: Context, private val db: JournalDatabase,
     private val capture: CaptureRepository) {
     private suspend fun snapshot(): ExportSnapshot = db.withTransaction {
-        val notebooks = db.organization().exportNotebooks().associateBy { it.id }
         val entries = db.entries().exportAll().map { entry ->
             ExportEntry(
                 entry.id, entry.journalDate, entry.title, entry.body,
-                entry.notebookId?.let { notebooks[it]?.name },
                 db.organization().tagsForEntry(entry.id).map { it.displayName },
                 entry.coverImageRef,
                 db.pages().forEntry(entry.id).map { page ->
@@ -136,7 +133,6 @@ object MarkdownExportWriter {
         append("#".repeat(headingLevel)).append(" ").append(entry.date)
         append(" — ").append(escapeInline(entry.title?.takeIf { it.isNotBlank() } ?: "Untitled"))
         append("\n\n")
-        entry.notebook?.let { append("Notebook: ").append(escapeInline(it)).append("\n\n") }
         if (entry.tags.isNotEmpty()) append("Tags: ").append(entry.tags.joinToString(", ") { escapeInline(it) }).append("\n\n")
         if (includePhotos && entry.coverPhotoRef != null)
             append("![Cover photo](").append(photoPrefix).append(entry.coverPhotoRef).append(")\n\n")

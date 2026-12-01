@@ -458,12 +458,12 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("notebook/") || currentRoute == "notebooks" || currentRoute == "settings") {
+                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("tag/") || currentRoute == "tags" || currentRoute == "settings") {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
                         Spacer(Modifier.weight(1f))
                         if (currentRoute in listOf("home", "entries", "calendar", "gratitude")) {
-                            TextButton(onClick = { nav.navigate("notebooks") }) { Text("Notebooks", color = MutedInk, maxLines = 1) }
+                            TextButton(onClick = { nav.navigate("tags") }) { Text("Tags", color = MutedInk, maxLines = 1) }
                             TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk, maxLines = 1) }
                         }
                     }
@@ -511,7 +511,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     HomeScreen(entries, capture, onCapture = { nav.navigate("entries") }, onBrowse = { nav.navigate("entries") }, openEntry = { nav.navigate("entry/$it") })
                 }
                 composable("capture/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { backStack ->
-                    CaptureScreen(capture, entries, organization, drafts, backStack.arguments?.getString("mode") == "photo",
+                    CaptureScreen(capture, entries, drafts, backStack.arguments?.getString("mode") == "photo",
                         cameraCapture, launchCamera, finishCameraCapture) { id -> nav.navigate("entry/$id") { popUpTo("home") } }
                 }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, onPhotoEntry = { nav.navigate("capture/photo") }, onTypedEntry = { nav.navigate("capture/type") }, openEntry = { nav.navigate("entry/$it") }) }
@@ -522,9 +522,9 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     EntryDetail(id, entries, organization, capture, drafts, pageText)
                 }
                 composable("calendar") { CalendarScreen(entries, capture) { nav.navigate("entry/$it") } }
-                composable("notebooks") { NotebooksScreen(organization) { nav.navigate("notebook/$it") } }
-                composable("notebook/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
-                    NotebookScreen(backStack.arguments?.getString("id").orEmpty(), organization, entries, capture) { nav.navigate("entry/$it") }
+                composable("tags") { TagsScreen(organization) { nav.navigate("tag/$it") } }
+                composable("tag/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
+                    TagScreen(backStack.arguments?.getString("id").orEmpty(), organization, entries, capture) { nav.navigate("entry/$it") }
                 }
             }
             }

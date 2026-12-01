@@ -3,6 +3,7 @@ package com.myjournal.data
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+// Legacy notebook rows resolve notebook assignments in drafts written before version 6.
 @Entity(tableName = "notebooks")
 data class NotebookEntity(@PrimaryKey val id: String, val name: String, val color: Int?, val sortOrder: Int)
 
@@ -45,6 +46,8 @@ interface GratitudeDao {
     @Query("SELECT * FROM gratitude_notes ORDER BY noteDate, createdAt, id") suspend fun exportAll(): List<GratitudeNoteEntity>
 }
 
+data class TagEntryCount(@Embedded val tag: TagEntity, val entryCount: Int)
+
 data class EntryWithTags(@Embedded val entry: EntryEntity, @Relation(parentColumn = "id", entityColumn = "id", associateBy = Junction(EntryTagEntity::class, parentColumn = "entryId", entityColumn = "tagId")) val tags: List<TagEntity>)
 
 @Dao
@@ -62,7 +65,6 @@ interface EntryDao {
     @Query("UPDATE entries SET title = :title, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateTitle(id: String, title: String?, at: Long, expected: Long): Int
     @Query("UPDATE entries SET body = :body, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateBody(id: String, body: String, at: Long, expected: Long): Int
     @Query("UPDATE entries SET title = :title, body = :body, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateContent(id: String, title: String?, body: String, at: Long, expected: Long): Int
-    @Query("UPDATE entries SET notebookId = :notebookId, updatedAt = :at, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL") suspend fun setNotebook(id: String, notebookId: String?, at: Long): Int
     @Transaction @Query("SELECT * FROM entries WHERE id = :id") suspend fun withTags(id: String): EntryWithTags?
 }
 
@@ -77,15 +79,26 @@ interface PageDao {
 interface OrganizationDao {
     @Insert suspend fun insertNotebook(notebook: NotebookEntity)
     @Insert suspend fun insertTag(tag: TagEntity)
-    @Insert suspend fun associate(link: EntryTagEntity)
-    @Query("SELECT * FROM notebooks ORDER BY sortOrder, name") fun notebooks(): Flow<List<NotebookEntity>>
-    @Query("SELECT * FROM notebooks") suspend fun exportNotebooks(): List<NotebookEntity>
+    @Query("DELETE FROM tags WHERE id = :id") suspend fun deleteTag(id: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun associate(link: EntryTagEntity)
+    @Query("DELETE FROM entry_tags WHERE entryId = :entryId AND tagId = :tagId")
+    suspend fun dissociate(entryId: String, tagId: String)
+    @Query("SELECT name FROM notebooks WHERE id = :id") suspend fun legacyNotebookName(id: String): String?
+    @Query("SELECT * FROM tags WHERE nameNormalized = :name") suspend fun tagByName(name: String): TagEntity?
     @Query("SELECT t.* FROM tags t JOIN entry_tags et ON et.tagId = t.id WHERE et.entryId = :entryId ORDER BY t.displayName")
     suspend fun tagsForEntry(entryId: String): List<TagEntity>
     @Query("SELECT * FROM tags ORDER BY nameNormalized") fun tags(): Flow<List<TagEntity>>
-    @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC") suspend fun notebookEntries(id: String): List<EntryEntity>
-    @Query("SELECT * FROM entries WHERE notebookId = :id AND deletedAt IS NULL ORDER BY journalDate DESC, createdAt DESC") fun observeNotebookEntries(id: String): Flow<List<EntryEntity>>
-    @Query("SELECT e.* FROM entries e JOIN entry_tags et ON e.id = et.entryId WHERE et.tagId = :id AND e.deletedAt IS NULL ORDER BY e.journalDate DESC") suspend fun tagEntries(id: String): List<EntryEntity>
+    @Query("SELECT t.* FROM tags t JOIN entry_tags et ON et.tagId = t.id WHERE et.entryId = :entryId ORDER BY t.nameNormalized")
+    fun observeEntryTags(entryId: String): Flow<List<TagEntity>>
+    @Query("""
+        SELECT t.*, COUNT(e.id) AS entryCount FROM tags t
+        LEFT JOIN entry_tags et ON et.tagId = t.id
+        LEFT JOIN entries e ON e.id = et.entryId AND e.deletedAt IS NULL
+        GROUP BY t.id ORDER BY t.nameNormalized
+    """)
+    fun tagEntryCounts(): Flow<List<TagEntryCount>>
+    @Query("SELECT e.* FROM entries e JOIN entry_tags et ON e.id = et.entryId WHERE et.tagId = :id AND e.deletedAt IS NULL ORDER BY e.journalDate DESC, e.createdAt DESC")
+    fun observeTagEntries(id: String): Flow<List<EntryEntity>>
 }
 
 @Dao
@@ -95,7 +108,7 @@ interface ReflectionDao {
     @Query("SELECT * FROM reflections WHERE weekStartDate = :date ORDER BY createdAt") suspend fun forWeek(date: String): List<ReflectionEntity>
 }
 
-@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class, GratitudeNoteEntity::class], version = 5, exportSchema = true)
+@Database(entities = [EntryEntity::class, PageImageEntity::class, NotebookEntity::class, TagEntity::class, EntryTagEntity::class, OcrPageEntity::class, ReflectionEntity::class, AttachmentEntity::class, GratitudeNoteEntity::class], version = 6, exportSchema = true)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun pages(): PageDao
