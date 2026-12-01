@@ -252,6 +252,7 @@ internal fun TagsScreen(organization: OrganizationRepository, openTag: (String) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EntryTags(entryId: String, organization: OrganizationRepository) {
     val entryTags = remember(organization, entryId) { organization.observeEntryTags(entryId) }
@@ -261,7 +262,24 @@ internal fun EntryTags(entryId: String, organization: OrganizationRepository) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Tags", style = MaterialTheme.typography.titleMedium)
         selected?.takeIf { it.isNotEmpty() }?.let { tags ->
-            Text(tags.joinToString(" · ") { it.displayName }, color = MutedInk)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                tags.forEach { tag ->
+                    Row(
+                        modifier = Modifier
+                            .border(1.dp, SoftLine, CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TagDot(tag.colour)
+                        Text(tag.displayName, style = MaterialTheme.typography.labelLarge, color = Ink)
+                    }
+                }
+            }
         }
         JournalSoftButton(onClick = { editing = true }, enabled = selected != null) {
             Text(if (selected.isNullOrEmpty()) "Add tags" else "Edit tags")
