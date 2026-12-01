@@ -29,7 +29,12 @@ private enum class TagColour(val key: String, val label: String, val tint: Color
     SAGE("sage", "Sage", Color(0xFF879C70)),
     ROSE("rose", "Dusty rose", Color(0xFFB77D7D)),
     BLUE("blue", "Slate blue", Color(0xFF68849A)),
-    TERRACOTTA("terracotta", "Terracotta", Color(0xFFBD744B))
+    TERRACOTTA("terracotta", "Terracotta", Color(0xFFBD744B)),
+    GOLD("gold", "Muted gold", Color(0xFFA17C32)),
+    PLUM("plum", "Plum", Color(0xFF8D658B)),
+    TEAL("teal", "Teal", Color(0xFF4D8782)),
+    INDIGO("indigo", "Indigo", Color(0xFF656D9D)),
+    CHARCOAL("charcoal", "Charcoal", Color(0xFF68625B))
 }
 
 @Composable
@@ -132,6 +137,7 @@ internal fun TagsScreen(organization: OrganizationRepository, openTag: (String) 
     fun editTag(item: TagEntryCount) {
         val tag = item.tag
         editingId = tag.id
+        name = tag.displayName
         colour = tag.colour
         description = tag.description.orEmpty()
         pinned = tag.pinned
@@ -169,13 +175,13 @@ internal fun TagsScreen(organization: OrganizationRepository, openTag: (String) 
     val editing = tags?.firstOrNull { it.tag.id == editingId }?.tag
     if (adding || (editing != null && deletingId == null)) {
         val normalized = name.trim().lowercase()
-        val duplicate = adding && tags.orEmpty().any { it.tag.nameNormalized == normalized }
+        val duplicate = tags.orEmpty().any { it.tag.id != editingId && it.tag.nameNormalized == normalized }
         AlertDialog(
             onDismissRequest = { if (!busy) closeDialog() },
-            title = { Text(if (adding) "Add tag" else editing?.displayName.orEmpty()) },
+            title = { Text(if (adding) "Add tag" else "Edit tag") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (adding) OutlinedTextField(
+                    OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; error = false },
                         label = { Text("Tag name") },
@@ -208,11 +214,11 @@ internal fun TagsScreen(organization: OrganizationRepository, openTag: (String) 
             },
             confirmButton = {
                 TextButton(
-                    enabled = !busy && (!adding || (normalized.isNotEmpty() && !duplicate)),
+                    enabled = !busy && tags != null && normalized.isNotEmpty() && !duplicate,
                     onClick = {
                         changeTags {
                             if (adding) organization.addTag(name, colour, description, pinned)
-                            else if (editing != null) organization.updateTag(editing.id, colour, description, pinned)
+                            else if (editing != null) organization.updateTag(editing.id, name, colour, description, pinned)
                         }
                     }
                 ) { Text(if (adding) "Add" else "Save") }

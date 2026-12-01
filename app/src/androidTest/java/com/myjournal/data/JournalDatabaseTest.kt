@@ -89,11 +89,17 @@ class JournalDatabaseTest {
         org.addTagToEntry(entry.id, "Travel", colour = "terracotta")
         val tag = org.observeEntryTags(entry.id).first().single()
         assertEquals("terracotta", tag.colour)
-        org.updateTag(tag.id, "blue", "  Trips to remember  ", pinned = true)
-        val updated = tag.copy(colour = "blue", description = "Trips to remember", pinned = true)
+        org.updateTag(tag.id, "  Road Trips  ", "blue", "  Trips to remember  ", pinned = true)
+        val updated = tag.copy(
+            displayName = "Road Trips", nameNormalized = "road trips",
+            colour = "blue", description = "Trips to remember", pinned = true
+        )
         assertEquals(updated, org.observeEntryTags(entry.id).first().single())
         assertEquals(updated, org.tagEntryCounts().first().single().tag)
-        org.updateTag(tag.id, null, " ", pinned = false)
+        org.addTag("Family")
+        assertTrue(runCatching { org.updateTag(tag.id, " FAMILY ", null, null, pinned = false) }.isFailure)
+        assertEquals(updated, org.observeEntryTags(entry.id).first().single())
+        org.updateTag(tag.id, "Travel", null, " ", pinned = false)
         assertEquals(tag.copy(colour = null), org.observeEntryTags(entry.id).first().single())
     }
 
@@ -102,10 +108,11 @@ class JournalDatabaseTest {
         db.organization().insertNotebook(notebook)
         val org = OrganizationRepository(db)
         val tag = org.addTag(notebook.name)
+        org.updateTag(tag.id, "Renamed tag", null, null, pinned = false)
         val entries = EntryRepository(db)
         val entry = entries.create(LocalDate.parse("2026-03-04"), "Sample", notebook.id)
         assertNull(entry.notebookId)
-        assertEquals(notebook.name, db.organization().tagsForEntry(entry.id).single().displayName)
+        assertEquals("Renamed tag", db.organization().tagsForEntry(entry.id).single().displayName)
         org.deleteTag(tag.id)
         val second = entries.create(LocalDate.parse("2026-03-05"), "Another sample", notebook.id)
         assertTrue(db.organization().tagsForEntry(second.id).isEmpty())

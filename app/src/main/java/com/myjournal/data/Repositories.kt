@@ -59,11 +59,24 @@ class OrganizationRepository(private val db: JournalDatabase) {
     suspend fun addTag(name: String, colour: String? = null, description: String? = null, pinned: Boolean = false): TagEntity =
         db.withTransaction { findOrCreateTag(name, colour, description, pinned) }
 
-    suspend fun updateTag(id: String, colour: String?, description: String?, pinned: Boolean) {
-        check(organization.updateTag(id, colour, description?.trim()?.takeIf { it.isNotEmpty() }, pinned) == 1) {
-            "Tag is unavailable"
+    suspend fun updateTag(id: String, name: String, colour: String?, description: String?, pinned: Boolean) =
+        db.withTransaction {
+            val tag = checkNotNull(organization.tagById(id)) { "Tag is unavailable" }
+            val clean = name.trim()
+            require(clean.isNotEmpty())
+            val normalized = clean.lowercase()
+            organization.updateTag(tag.copy(
+                displayName = clean, nameNormalized = normalized, colour = colour,
+                description = description?.trim()?.takeIf { it.isNotEmpty() }, pinned = pinned
+            ))
+            if (normalized != tag.nameNormalized) {
+                // Older drafts resolve notebook names to tags when they are saved.
+                val notebookIds = organization.legacyNotebooks()
+                    .filter { it.name.trim().lowercase() == tag.nameNormalized }
+                    .map { it.id }
+                if (notebookIds.isNotEmpty()) organization.updateLegacyNotebookNames(notebookIds, clean)
+            }
         }
-    }
 
     suspend fun deleteTag(id: String) = organization.deleteTag(id)
 

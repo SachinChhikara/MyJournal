@@ -86,8 +86,11 @@ interface PageDao {
 interface OrganizationDao {
     @Insert suspend fun insertNotebook(notebook: NotebookEntity)
     @Insert suspend fun insertTag(tag: TagEntity)
-    @Query("UPDATE tags SET colour = :colour, description = :description, pinned = :pinned WHERE id = :id")
-    suspend fun updateTag(id: String, colour: String?, description: String?, pinned: Boolean): Int
+    @Update suspend fun updateTag(tag: TagEntity)
+    @Query("SELECT * FROM tags WHERE id = :id") suspend fun tagById(id: String): TagEntity?
+    @Query("SELECT * FROM notebooks") suspend fun legacyNotebooks(): List<NotebookEntity>
+    @Query("UPDATE notebooks SET name = :name WHERE id IN (:ids)")
+    suspend fun updateLegacyNotebookNames(ids: List<String>, name: String)
     @Query("DELETE FROM tags WHERE id = :id") suspend fun deleteTag(id: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun associate(link: EntryTagEntity)
     @Query("DELETE FROM entry_tags WHERE entryId = :entryId AND tagId = :tagId")
