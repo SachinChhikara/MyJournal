@@ -64,12 +64,14 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
     LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "My Journal",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Ink,
-                )
+                Box(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Image(
+                        painter = painterResource(R.drawable.my_journal_wordmark),
+                        contentDescription = "My Journal",
+                        modifier = Modifier.width(200.dp).aspectRatio(4.65f),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
                 Image(
                     painter = painterResource(R.drawable.home_dried_flower),
                     contentDescription = null,
