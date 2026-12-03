@@ -70,7 +70,12 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     style = MaterialTheme.typography.headlineMedium,
                     color = Ink,
                 )
-                PaintedSprig(Modifier.size(54.dp))
+                Image(
+                    painter = painterResource(R.drawable.home_dried_flower),
+                    contentDescription = null,
+                    modifier = Modifier.size(54.dp),
+                    contentScale = ContentScale.Fit,
+                )
             }
         }
         item {

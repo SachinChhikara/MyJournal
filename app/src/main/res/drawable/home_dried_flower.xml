@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="54dp"
+    android:height="54dp"
+    android:viewportWidth="54"
+    android:viewportHeight="54">
+    <!-- Stems and the curled leaf. -->
+    <path
+        android:pathData="M17,49 C23,41 31,29 34,15 M25,38 C25,32 20,27 16,25 M26,37 C29,30 35,31 46,24 C42,31 35,35 26,37 M29,35 Q36,32 43,27"
+        android:strokeColor="#805C3D"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Two papery flower heads with irregular petals. -->
+    <path
+        android:pathData="M32,15 C29,16 27,14 25,12 Q23,9 26,9 Q26,6 29,7 Q30,3 33,5 Q35,2 37,6 Q40,3 42,7 Q45,6 45,9 Q48,11 44,13 Q40,17 35,15 Q34,18 32,15 Z M14,26 Q10,26 8,23 Q6,21 9,20 Q8,17 11,18 Q12,15 15,17 Q17,15 18,18 Q21,17 21,20 Q23,22 20,23 Q19,26 16,26"
+        android:fillColor="#168F673F"
+        android:strokeColor="#805C3D"
+        android:strokeWidth="0.72"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Petal folds and leaf veins. -->
+    <path
+        android:pathData="M32,14 Q29,13 26,9 M33,13 Q31,11 29,7 M34,13 Q33,9 33,5 M35,13 Q37,9 37,6 M36,14 Q40,11 42,7 M37,14 Q42,13 45,9 M32,14 Q34,12 36,14 Q37,16 34,16 Q32,16 32,14 M14,24 Q11,23 9,20 M15,23 Q12,21 11,18 M16,23 Q16,19 15,17 M17,23 Q19,21 18,18 M16,26 Q14,24 16,23 Q18,23 18,24 Q18,26 16,26 M33,33 L34,31 M36,32 L39,32 M39,30 L40,28"
+        android:strokeColor="#946E49"
+        android:strokeWidth="0.53"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
