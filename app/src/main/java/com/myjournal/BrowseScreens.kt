@@ -63,15 +63,14 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
     val allEntries by produceState<List<EntryEntity>?>(null, entryFlow) { entryFlow.collect { value = it } }
     LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
-                PaintedSprig(Modifier.align(Alignment.TopEnd).offset(y = (-16).dp).width(148.dp).height(210.dp))
-                Column(Modifier.align(Alignment.TopStart).fillMaxWidth(.79f)) {
-                    Text("MY JOURNAL", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 3.sp)
-                    Spacer(Modifier.height(13.dp))
-                    Text("A quieter you\nlives here.", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, lineHeight = 40.sp), color = Ink)
-                    Spacer(Modifier.height(14.dp))
-                    Text("Small moments. A calmer mind.\nA more you.", style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 1.3.sp, lineHeight = 24.sp), color = MutedInk)
-                }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "My Journal",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Ink,
+                )
+                PaintedSprig(Modifier.size(54.dp))
             }
         }
         item {
