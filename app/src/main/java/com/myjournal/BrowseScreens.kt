@@ -71,7 +71,7 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     color = Ink,
                 )
                 Image(
-                    painter = painterResource(R.drawable.home_dried_flower),
+                    painter = painterResource(R.drawable.home_graphite_flower),
                     contentDescription = null,
                     modifier = Modifier.size(54.dp),
                     contentScale = ContentScale.Fit,
