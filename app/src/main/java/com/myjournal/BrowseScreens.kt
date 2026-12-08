@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -42,10 +44,23 @@ import kotlinx.coroutines.flow.collect
 
 private val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
+// Render darker pencil marks as charcoal and let the journal paper show through the light areas.
+private val charcoalArtworkFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+    0f, 0f, 0f, 0f, 48f,
+    0f, 0f, 0f, 0f, 43f,
+    0f, 0f, 0f, 0f, 39f,
+    -0.45f, -1.1f, -0.15f, 0f, 374f,
+)))
+
 @Composable
-private fun JournalPageHeader(eyebrow: String, title: String, subtitle: String) {
+private fun JournalPageHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    artwork: @Composable (Modifier) -> Unit = { PaintedSprig(it) },
+) {
     Box(Modifier.fillMaxWidth().heightIn(min = 140.dp)) {
-        PaintedSprig(Modifier.align(Alignment.CenterEnd).width(110.dp).height(142.dp))
+        artwork(Modifier.align(Alignment.CenterEnd).width(110.dp).height(142.dp))
         Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.78f)) {
             Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = MutedInk, letterSpacing = 2.6.sp)
             Spacer(Modifier.height(9.dp))
@@ -116,7 +131,17 @@ fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBr
     LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.") }
+        item {
+            JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.") { modifier ->
+                Image(
+                    painter = painterResource(R.drawable.entries_flower_moon),
+                    contentDescription = null,
+                    modifier = modifier,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = charcoalArtworkFilter,
+                )
+            }
+        }
         item {
             Column {
                 Text("NEW ENTRY", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp)
