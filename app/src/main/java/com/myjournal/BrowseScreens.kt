@@ -18,8 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -43,14 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 
 private val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
-
-// Render darker pencil marks as charcoal and let the journal paper show through the light areas.
-private val charcoalArtworkFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-    0f, 0f, 0f, 0f, 48f,
-    0f, 0f, 0f, 0f, 43f,
-    0f, 0f, 0f, 0f, 39f,
-    -0.45f, -1.1f, -0.15f, 0f, 374f,
-)))
 
 @Composable
 private fun JournalPageHeader(
@@ -85,12 +75,7 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     style = MaterialTheme.typography.headlineMedium,
                     color = Ink,
                 )
-                Image(
-                    painter = painterResource(R.drawable.home_graphite_flower),
-                    contentDescription = null,
-                    modifier = Modifier.size(54.dp),
-                    contentScale = ContentScale.Fit,
-                )
+                CharcoalArtwork(R.drawable.home_graphite_flower, Modifier.size(54.dp))
             }
         }
         item {
@@ -133,13 +118,7 @@ fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBr
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.") { modifier ->
-                Image(
-                    painter = painterResource(R.drawable.entries_flower_moon),
-                    contentDescription = null,
-                    modifier = modifier,
-                    contentScale = ContentScale.Fit,
-                    colorFilter = charcoalArtworkFilter,
-                )
+                CharcoalArtwork(R.drawable.entries_flower_moon, modifier)
             }
         }
         item {

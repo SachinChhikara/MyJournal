@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.myjournal.data.GratitudeNoteEntity
@@ -41,11 +42,20 @@ fun GratitudeScreen(repository: GratitudeRepository) {
 
     LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("GRATITUDE", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-            Spacer(Modifier.height(8.dp))
-            Text("Small good things", style = MaterialTheme.typography.headlineLarge, color = Ink)
-            Spacer(Modifier.height(8.dp))
-            Text("One sentence is enough.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("GRATITUDE", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Small good things", style = MaterialTheme.typography.headlineLarge, color = Ink)
+                    Spacer(Modifier.height(8.dp))
+                    Text("One sentence is enough.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                }
+                CharcoalArtwork(R.drawable.gratitude_charcoal_heart, Modifier.size(88.dp))
+            }
             Spacer(Modifier.height(20.dp))
             JournalPrimaryButton(onClick = { openEditor(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("Add a gratitude note", color = PaperCard, style = MaterialTheme.typography.titleMedium)
