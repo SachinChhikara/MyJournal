@@ -508,7 +508,12 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
             PaperTexture(Modifier.fillMaxSize())
             NavHost(navController = nav, startDestination = startDestination, modifier = Modifier.fillMaxSize()) {
                 composable("home") {
-                    HomeScreen(entries, capture, onCapture = { nav.navigate("entries") }, onBrowse = { nav.navigate("entries") }, openEntry = { nav.navigate("entry/$it") })
+                    HomeScreen(
+                        entries, capture,
+                        onCapture = { nav.navigate("capture/type") },
+                        onBrowse = { nav.navigate("entries") },
+                        openEntry = { nav.navigate("entry/$it") },
+                    )
                 }
                 composable("capture/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { backStack ->
                     CaptureScreen(capture, entries, drafts, backStack.arguments?.getString("mode") == "photo",
