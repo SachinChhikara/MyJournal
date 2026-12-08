@@ -146,12 +146,6 @@ internal fun BotanicalSprig(modifier: Modifier = Modifier, color: Color = Sage) 
 }
 
 @Composable
-internal fun PaintedSprig(modifier: Modifier = Modifier) {
-    Image(painter = painterResource(R.drawable.botanical_reference), contentDescription = null,
-        modifier = modifier, contentScale = ContentScale.Fit)
-}
-
-@Composable
 internal fun PaperTexture(modifier: Modifier = Modifier, tint: Color = WarmPaper, alpha: Float = .88f) {
     Image(painter = painterResource(R.drawable.paper_texture), contentDescription = null,
         modifier = modifier, alpha = alpha, colorFilter = ColorFilter.tint(tint, BlendMode.Multiply),
