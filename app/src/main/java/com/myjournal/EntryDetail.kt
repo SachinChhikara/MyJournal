@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +52,7 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
     var loaded by remember(id) { mutableStateOf(false) }
     var loadError by remember(id) { mutableStateOf<String?>(null) }
     var draftStatus by remember(id) { mutableStateOf("") }
+    var showCoverEditor by rememberSaveable(id) { mutableStateOf(false) }
     var pageForText by remember(id) { mutableStateOf<PageImageEntity?>(null) }
     var manualText by remember(id) { mutableStateOf("") }
     var confirmedPageText by remember(id) { mutableStateOf("") }
@@ -152,6 +154,12 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
     }
     val current = checkNotNull(entry)
     val date = LocalDate.parse(current.journalDate)
+    if (showCoverEditor && current.deletedAt == null) {
+        EditEntryCover(current, capture, onSaved = {
+            entry = entries.load(id)
+            showCoverEditor = false
+        }, onDismiss = { showCoverEditor = false })
+    }
     if (editing) {
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -159,6 +167,10 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
                 Text(date.format(entryEditorDateFormat), style = MaterialTheme.typography.labelLarge,
                     color = MutedInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                TextButton(enabled = !saving && current.deletedAt == null, onClick = {
+                    focusManager.clearFocus()
+                    showCoverEditor = true
+                }) { Text("Photo", maxLines = 1) }
                 TextButton(enabled = !saving && current.deletedAt == null &&
                     (title != current.title.orEmpty() || body != current.body), onClick = {
                     val updated = title.trim() to body
@@ -236,14 +248,21 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
                     JournalSoftButton(onClick = { pageForText = page }) { Text("Type page text") }
                 }
             }
-            if (entry?.coverImageRef != null || coverDrawable(entry?.coverArt) != null) item {
+            if (current.deletedAt == null || current.coverImageRef != null || coverDrawable(current.coverArt) != null) item {
                 PaperCardSurface(Modifier.fillMaxWidth()) {
-                    Text("Entry picture", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    val coverRef = entry?.coverImageRef
+                    val coverRef = current.coverImageRef
+                    val coverArt = coverDrawable(current.coverArt)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Entry picture", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        if (current.deletedAt == null) {
+                            TextButton(onClick = { showCoverEditor = true }) {
+                                Text(if (coverRef != null || coverArt != null) "Edit photo" else "Add photo")
+                            }
+                        }
+                    }
                     if (coverRef != null) PreviewImage(capture.imageFile(coverRef), "Entry cover photo",
                         Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
-                    else coverDrawable(entry?.coverArt)?.let { art ->
+                    else coverArt?.let { art ->
                         Image(painterResource(art), null, Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp)),
                             contentScale = ContentScale.Crop)
                     }

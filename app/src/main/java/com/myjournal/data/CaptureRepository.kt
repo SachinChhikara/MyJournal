@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 data class StagedPage(val id: String, val original: String, val image: String, val thumbnail: String, val width: Int, val height: Int, val source: String)
@@ -142,6 +143,23 @@ class CaptureRepository(private val context: Context, private val entries: Entry
         pages.forEach { page -> listOf(page.original, page.image, page.thumbnail).forEach { File(staging, it).delete() } }
     }
     suspend fun discard(pages: List<StagedPage>) = withContext(Dispatchers.IO) { discardNow(pages) }
+
+    suspend fun saveEntryCover(entry: EntryEntity, art: String?, photo: StagedPage?): Boolean =
+        withContext(Dispatchers.IO + NonCancellable) {
+            if (photo == null) return@withContext entries.saveCover(entry, art, null)
+
+            val staged = stagedFile(photo.thumbnail)
+            val destination = imageFile(photo.thumbnail)
+            check(!destination.exists() && staged.renameTo(destination)) { "Could not finalize cover photo" }
+            var saved = false
+            try {
+                saved = entries.saveCover(entry, null, photo.thumbnail)
+                saved
+            } finally {
+                if (saved) discardNow(listOf(photo))
+                else check(destination.renameTo(staged)) { "Could not restore the unsaved cover photo" }
+            }
+        }
 
     suspend fun recover(draftPages: List<StagedPage> = emptyList(), pendingCameraFile: File? = null): Boolean = withContext(Dispatchers.IO) {
         camera.listFiles()?.filter { it != pendingCameraFile }?.forEach { it.delete() }

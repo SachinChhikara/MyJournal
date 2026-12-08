@@ -72,6 +72,8 @@ interface EntryDao {
     @Query("UPDATE entries SET title = :title, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateTitle(id: String, title: String?, at: Long, expected: Long): Int
     @Query("UPDATE entries SET body = :body, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateBody(id: String, body: String, at: Long, expected: Long): Int
     @Query("UPDATE entries SET title = :title, body = :body, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL") suspend fun updateContent(id: String, title: String?, body: String, at: Long, expected: Long): Int
+    @Query("UPDATE entries SET coverArt = :art, coverImageRef = :photo, updatedAt = :at, revision = revision + 1 WHERE id = :id AND revision = :expected AND deletedAt IS NULL")
+    suspend fun updateCover(id: String, art: String?, photo: String?, at: Long, expected: Long): Int
     @Transaction @Query("SELECT * FROM entries WHERE id = :id") suspend fun withTags(id: String): EntryWithTags?
 }
 

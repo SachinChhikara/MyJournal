@@ -224,7 +224,7 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
     }
     val coverOptions: LazyListScope.() -> Unit = {
         item {
-            CoverArtPicker(coverArt, coverPhoto, capture,
+            CoverArtPicker(coverArt, coverPhoto?.let { capture.stagedFile(it.thumbnail) },
                 onSelectArt = { art ->
                     coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }
                     coverPhoto = null; coverArt = art
