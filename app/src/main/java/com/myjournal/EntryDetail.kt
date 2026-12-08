@@ -1,5 +1,6 @@
 package com.myjournal
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -8,13 +9,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -22,15 +27,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.myjournal.data.*
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val entryEditorDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
+
 @Composable
 fun EntryDetail(id: String, entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
-    drafts: DraftRepository, pageText: PageTextRepository) {
+    drafts: DraftRepository, pageText: PageTextRepository, editing: Boolean, onEditingChange: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var entry by remember(id) { mutableStateOf<EntryEntity?>(null) }
@@ -59,21 +67,31 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
             body = recovered?.second ?: entry?.body.orEmpty()
             editSnapshot.set(title to body)
             savedSnapshot.set(entry?.title.orEmpty() to entry?.body.orEmpty())
-            if (recovered != null) { message = "Writing draft restored"; draftStatus = "Draft restored" }
+            if (recovered != null) draftStatus = "Draft restored"
             pages = entries.pages(id)
         } catch (error: Exception) {
             loadError = error.message ?: "Could not load entry"
         } finally { loaded = true }
     }
-    LaunchedEffect(title, body, loaded, entry?.revision) {
+    LaunchedEffect(title, body, loaded, entry?.revision, saving) {
         val current = entry
-        if (loaded && current != null && current.deletedAt == null &&
-            (title != current.title.orEmpty() || body != current.body)) {
+        if (loaded && current != null && current.deletedAt == null && !saving) {
+            val edit = title to body
+            if (edit == savedSnapshot.get() && draftStatus.isEmpty()) return@LaunchedEffect
             draftStatus = "Saving draft…"
             delay(450)
             try {
-                withContext(Dispatchers.IO) { drafts.saveEdit(id, title, body) }
-                draftStatus = "Draft saved"
+                withContext(Dispatchers.IO) {
+                    synchronized(drafts) {
+                        if (edit == editSnapshot.get()) {
+                            if (edit == savedSnapshot.get()) drafts.clearEdit(id)
+                            else drafts.saveEdit(id, edit.first, edit.second)
+                        }
+                    }
+                }
+                draftStatus = if (edit == savedSnapshot.get()) "" else "Draft saved"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) { draftStatus = "Draft could not be saved" }
         }
     }
@@ -113,30 +131,98 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
             } catch (error: Exception) { pageTextStatus = "Draft could not be saved" }
         }
     }
+    val focusManager = LocalFocusManager.current
+    val closeEditor = {
+        if (!saving) {
+            focusManager.clearFocus()
+            onEditingChange(false)
+        }
+    }
+    BackHandler(enabled = editing, onBack = closeEditor)
     if (!loaded) {
         Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
         return
     }
     if (entry == null) {
-        PaperCardSurface(Modifier.padding(20.dp)) { Text(loadError ?: "This entry could not be found.") }
+        PaperCardSurface(Modifier.padding(20.dp)) {
+            Text(loadError ?: "This entry could not be found.")
+            if (editing) TextButton(onClick = closeEditor) { Text("Back") }
+        }
         return
     }
-    val photoEntry = pages.isNotEmpty() && body.isBlank()
+    val current = checkNotNull(entry)
+    val date = LocalDate.parse(current.journalDate)
+    if (editing) {
+        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = closeEditor, enabled = !saving) { Text("‹ Back", maxLines = 1) }
+                Text(date.format(entryEditorDateFormat), style = MaterialTheme.typography.labelLarge,
+                    color = MutedInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                TextButton(enabled = !saving && current.deletedAt == null &&
+                    (title != current.title.orEmpty() || body != current.body), onClick = {
+                    val updated = title.trim() to body
+                    saving = true
+                    scope.launch {
+                        try {
+                            if (entries.saveContent(id, updated.first, updated.second, current.revision)) {
+                                synchronized(drafts) {
+                                    savedSnapshot.set(updated)
+                                    drafts.clearEdit(id)
+                                }
+                                title = updated.first
+                                editSnapshot.set(updated)
+                                draftStatus = ""
+                                entry = entries.load(id)
+                                message = "Entry saved"
+                                focusManager.clearFocus()
+                                onEditingChange(false)
+                            } else message = "Entry changed elsewhere. Reopen entry."
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not save entry"
+                        } finally { saving = false }
+                    }
+                }) { Text("Save", fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
+            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            message?.let { JournalNotice(it, Modifier.fillMaxWidth()) }
+            if (draftStatus in listOf("Draft restored", "Draft could not be saved")) {
+                Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            TypedEntryFields(
+                title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
+                body = body, onBodyChange = { body = it; editSnapshot.set(title to it) },
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp),
+                readOnly = saving || current.deletedAt != null,
+            )
+        }
+        return
+    }
+    val photoEntry = pages.isNotEmpty() && current.body.isBlank()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(if (photoEntry) "Your handwritten pages" else "Dear journal,", style = MaterialTheme.typography.headlineLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (photoEntry) "Your handwritten pages" else "Dear journal,",
+                style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            if (current.deletedAt == null) JournalSoftButton(onClick = {
+                message = null
+                onEditingChange(true)
+            }) { Text("Edit") }
+        }
         Text(if (photoEntry) "A moment kept in your own hand" else "A moment to remember",
             style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
         message?.let { Spacer(Modifier.height(10.dp)); JournalNotice(it, Modifier.fillMaxWidth()) }
-        if (saving) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(18.dp))
         LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (photoEntry) item {
                 LetterEntryForm(
-                    date = entry?.journalDate?.let(LocalDate::parse) ?: LocalDate.now(),
+                    date = date,
                     onDateClick = null,
-                    title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
-                    body = body, onBodyChange = { body = it; editSnapshot.set(title to it) },
-                    showBody = false, showAttachmentSection = false
+                    title = current.title.orEmpty(), onTitleChange = {},
+                    body = current.body, onBodyChange = {},
+                    showBody = false, showAttachmentSection = false, readOnly = true,
                 ) {}
             }
             if (photoEntry) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
@@ -165,11 +251,11 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
             }
             if (!photoEntry) item {
                 LetterEntryForm(
-                    date = entry?.journalDate?.let(LocalDate::parse) ?: LocalDate.now(),
+                    date = date,
                     onDateClick = null,
-                    title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
-                    body = body, onBodyChange = { body = it; editSnapshot.set(title to it) },
-                    showBody = true
+                    title = current.title.orEmpty(), onTitleChange = {},
+                    body = current.body, onBodyChange = {},
+                    showBody = true, readOnly = true,
                 ) {
                     Text("KEPT WITH THIS ENTRY", style = MaterialTheme.typography.labelSmall,
                         color = MutedInk, letterSpacing = 1.3.sp)
@@ -202,31 +288,6 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
                     }) { Text("Undo delete") }
                 }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (draftStatus.isNotEmpty()) Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        JournalPrimaryButton(enabled = entry != null && entry?.deletedAt == null && !saving, onClick = {
-            val current = entry ?: return@JournalPrimaryButton
-            saving = true
-            scope.launch {
-                try {
-                    if (entries.saveContent(id, title, body, current.revision)) {
-                        entry = entries.load(id)
-                        savedSnapshot.set(title to body)
-                        drafts.clearEdit(id)
-                        draftStatus = "Saved"
-                        message = "Entry saved"
-                    } else message = "Entry changed elsewhere. Reopen entry."
-                } catch (error: Exception) {
-                    message = error.message ?: "Could not save entry"
-                } finally { saving = false }
-            }
-        }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
-            Spacer(Modifier.weight(1f))
-            Text("Save entry", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            JournalArrowIcon()
         }
     }
     pages.getOrNull(viewing)?.let { page ->

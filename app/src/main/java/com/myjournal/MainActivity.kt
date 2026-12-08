@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -442,7 +443,9 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
-    val writingEntry = currentRoute == "capture/{mode}" && backStack?.arguments?.getString("mode") == "type"
+    var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    val writingEntry = (currentRoute == "capture/{mode}" && backStack?.arguments?.getString("mode") == "type") ||
+        (currentRoute == "entry/{id}" && editingEntryId != null && editingEntryId == backStack?.arguments?.getString("id"))
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsRepository = remember { SettingsRepository(context.applicationContext) }
     JournalTheme {
@@ -529,7 +532,9 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                 composable("settings") { SettingsScreen(settingsRepository, onExport, exportStatus, onSaveBackup, onRestoreBackup, backupNotice) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
-                    EntryDetail(id, entries, organization, capture, drafts, pageText)
+                    EntryDetail(id, entries, organization, capture, drafts, pageText,
+                        editing = editingEntryId == id,
+                        onEditingChange = { editingEntryId = if (it) id else null })
                 }
                 composable("calendar") { CalendarScreen(entries, capture) { nav.navigate("entry/$it") } }
                 composable("tags") { TagsScreen(organization) { nav.navigate("tag/$it") } }

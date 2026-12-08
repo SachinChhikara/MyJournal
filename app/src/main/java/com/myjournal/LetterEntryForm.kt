@@ -27,6 +27,7 @@ internal fun LetterEntryForm(
     onBodyChange: (String) -> Unit,
     showBody: Boolean = true,
     showAttachmentSection: Boolean = true,
+    readOnly: Boolean = false,
     attachmentActions: @Composable ColumnScope.() -> Unit
 ) {
     PaperCardSurface(Modifier.fillMaxWidth()) {
@@ -45,14 +46,14 @@ internal fun LetterEntryForm(
         Spacer(Modifier.height(16.dp))
         LetterTextField(title, onTitleChange, "A title for today", "Entry title",
             TextStyle(fontFamily = JournalHandwriting, fontSize = 31.sp, lineHeight = 38.sp, color = Ink),
-            Modifier.fillMaxWidth().heightIn(min = 48.dp))
+            Modifier.fillMaxWidth().heightIn(min = 48.dp), readOnly = readOnly)
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = SoftLine)
         if (showBody) {
             Spacer(Modifier.height(18.dp))
             LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
                 TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
-                Modifier.fillMaxWidth().heightIn(min = if (body.isEmpty()) 128.dp else 180.dp))
+                Modifier.fillMaxWidth().heightIn(min = if (body.isEmpty()) 128.dp else 180.dp), readOnly = readOnly)
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = SoftLine)
         }
@@ -71,11 +72,12 @@ private fun LetterTextField(
     label: String,
     style: TextStyle,
     modifier: Modifier,
-    singleLine: Boolean = false
+    singleLine: Boolean = false,
+    readOnly: Boolean = false,
 ) {
     BasicTextField(value = value, onValueChange = onValueChange,
         modifier = modifier.semantics { contentDescription = label },
-        textStyle = style, singleLine = singleLine,
+        textStyle = style, singleLine = singleLine, readOnly = readOnly,
         decorationBox = { inner ->
             Box(propagateMinConstraints = true) {
                 if (value.isEmpty()) Text(placeholder, style = style.copy(color = MutedInk))
@@ -91,15 +93,16 @@ internal fun TypedEntryFields(
     body: String,
     onBodyChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     Column(modifier) {
         LetterTextField(title, onTitleChange, "Title (optional)", "Entry title",
             TextStyle(fontFamily = JournalHandwriting, fontSize = 29.sp, color = Ink),
-            Modifier.fillMaxWidth().heightIn(min = 44.dp), singleLine = true)
+            Modifier.fillMaxWidth().heightIn(min = 44.dp), singleLine = true, readOnly = readOnly)
         HorizontalDivider(color = SoftLine)
         Spacer(Modifier.height(8.dp))
         LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
             TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
-            Modifier.fillMaxWidth().weight(1f))
+            Modifier.fillMaxWidth().weight(1f), readOnly = readOnly)
     }
 }
