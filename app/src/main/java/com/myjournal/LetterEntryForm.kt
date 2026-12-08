@@ -77,9 +77,29 @@ private fun LetterTextField(
         modifier = modifier.semantics { contentDescription = label },
         textStyle = style, singleLine = singleLine,
         decorationBox = { inner ->
-            Box {
+            Box(propagateMinConstraints = true) {
                 if (value.isEmpty()) Text(placeholder, style = style.copy(color = MutedInk))
                 inner()
             }
         })
+}
+
+@Composable
+internal fun TypedEntryFields(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    body: String,
+    onBodyChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        LetterTextField(title, onTitleChange, "Title (optional)", "Entry title",
+            TextStyle(fontFamily = JournalHandwriting, fontSize = 29.sp, color = Ink),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp), singleLine = true)
+        HorizontalDivider(color = SoftLine)
+        Spacer(Modifier.height(8.dp))
+        LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
+            TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
+            Modifier.fillMaxWidth().weight(1f))
+    }
 }

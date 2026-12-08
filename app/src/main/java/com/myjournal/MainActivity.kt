@@ -442,6 +442,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
+    val writingEntry = currentRoute == "capture/{mode}" && backStack?.arguments?.getString("mode") == "type"
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsRepository = remember { SettingsRepository(context.applicationContext) }
     JournalTheme {
@@ -452,6 +453,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
+                if (!writingEntry) {
                 Surface(color = Paper) {
                     Box {
                     PaperTexture(Modifier.matchParentSize())
@@ -473,6 +475,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     }
                     }
                     }
+                }
                 }
             },
             bottomBar = {
@@ -502,7 +505,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                 }
             }
         ) { insets ->
-            Box(Modifier.fillMaxSize().padding(insets).background(
+            Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).background(
                 Brush.verticalGradient(listOf(Color(0xFFFFF6E8), Color(0xFFF3E4CC), Color(0xFFFFF1DC)))
             )) {
             PaperTexture(Modifier.fillMaxSize())
@@ -517,7 +520,9 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                 }
                 composable("capture/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { backStack ->
                     CaptureScreen(capture, entries, drafts, backStack.arguments?.getString("mode") == "photo",
-                        cameraCapture, launchCamera, finishCameraCapture) { id -> nav.navigate("entry/$id") { popUpTo("home") } }
+                        cameraCapture, launchCamera, finishCameraCapture, onBack = { nav.popBackStack() }) { id ->
+                        nav.navigate("entry/$id") { popUpTo("home") }
+                    }
                 }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, onPhotoEntry = { nav.navigate("capture/photo") }, onTypedEntry = { nav.navigate("capture/type") }, openEntry = { nav.navigate("entry/$it") }) }
                 composable("gratitude") { GratitudeScreen(gratitude) }
