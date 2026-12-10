@@ -463,7 +463,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("tag/") || currentRoute == "tags" || currentRoute == "settings") {
+                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("tag/") || currentRoute in listOf("tags", "settings", "writing-suggestions")) {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
                         Spacer(Modifier.weight(1f))
@@ -482,7 +482,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                 }
             },
             bottomBar = {
-                if (!currentRoute.startsWith("capture/") && !currentRoute.startsWith("entry/")) {
+                if (!currentRoute.startsWith("capture/") && !currentRoute.startsWith("entry/") && currentRoute != "writing-suggestions") {
                     Surface(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                         shape = RoundedCornerShape(32.dp), shadowElevation = 8.dp, color = PaperCard) {
                     Box {
@@ -523,7 +523,8 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                 }
                 composable("capture/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { backStack ->
                     CaptureScreen(capture, entries, drafts, backStack.arguments?.getString("mode") == "photo",
-                        cameraCapture, launchCamera, finishCameraCapture, onBack = { nav.popBackStack() }) { id ->
+                        cameraCapture, launchCamera, finishCameraCapture, onBack = { nav.popBackStack() },
+                        onWritingHelp = { nav.navigate("writing-suggestions") }) { id ->
                         nav.navigate("entry/$id") { popUpTo("home") }
                     }
                 }
@@ -534,8 +535,10 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     val id = backStack.arguments?.getString("id").orEmpty()
                     EntryDetail(id, entries, organization, capture, drafts, pageText,
                         editing = editingEntryId == id,
-                        onEditingChange = { editingEntryId = if (it) id else null })
+                        onEditingChange = { editingEntryId = if (it) id else null },
+                        onWritingHelp = { nav.navigate("writing-suggestions") })
                 }
+                composable("writing-suggestions") { WritingSuggestionsScreen() }
                 composable("calendar") { CalendarScreen(entries, capture) { nav.navigate("entry/$it") } }
                 composable("tags") { TagsScreen(organization) { nav.navigate("tag/$it") } }
                 composable("tag/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->

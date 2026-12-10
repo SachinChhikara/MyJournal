@@ -39,7 +39,8 @@ private val entryEditorDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 @Composable
 fun EntryDetail(id: String, entries: EntryRepository, organization: OrganizationRepository, capture: CaptureRepository,
-    drafts: DraftRepository, pageText: PageTextRepository, editing: Boolean, onEditingChange: (Boolean) -> Unit) {
+    drafts: DraftRepository, pageText: PageTextRepository, editing: Boolean, onEditingChange: (Boolean) -> Unit,
+    onWritingHelp: () -> Unit) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var entry by remember(id) { mutableStateOf<EntryEntity?>(null) }
@@ -207,6 +208,7 @@ fun EntryDetail(id: String, entries: EntryRepository, organization: Organization
             TypedEntryFields(
                 title = title, onTitleChange = { title = it; editSnapshot.set(it to body) },
                 body = body, onBodyChange = { body = it; editSnapshot.set(title to it) },
+                onWritingHelp = onWritingHelp,
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp),
                 readOnly = saving || current.deletedAt != null,
             )

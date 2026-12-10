@@ -6,7 +6,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -92,9 +97,12 @@ internal fun TypedEntryFields(
     onTitleChange: (String) -> Unit,
     body: String,
     onBodyChange: (String) -> Unit,
+    onWritingHelp: () -> Unit,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
 ) {
+    var showTip by rememberSaveable { mutableStateOf(true) }
+    val focusManager = LocalFocusManager.current
     Column(modifier) {
         LetterTextField(title, onTitleChange, "Title (optional)", "Entry title",
             TextStyle(fontFamily = JournalHandwriting, fontSize = 29.sp, color = Ink),
@@ -104,5 +112,12 @@ internal fun TypedEntryFields(
         LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
             TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
             Modifier.fillMaxWidth().weight(1f), readOnly = readOnly)
+        if (showTip) {
+            WritingTipBar(onOpen = {
+                focusManager.clearFocus()
+                onWritingHelp()
+            }, onDismiss = { showTip = false }, enabled = !readOnly)
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }

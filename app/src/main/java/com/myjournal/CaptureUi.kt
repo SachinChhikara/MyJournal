@@ -62,7 +62,7 @@ private val editorDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
 internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
     drafts: DraftRepository, startWithCamera: Boolean, cameraCapture: PendingCameraCapture?,
     launchCamera: (String?) -> Unit, finishCameraCapture: () -> Unit, onBack: () -> Unit,
-    onSaved: (String) -> Unit) {
+    onWritingHelp: () -> Unit, onSaved: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -319,7 +319,9 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
             if (draftStatus == "Draft could not be saved") JournalNotice(draftStatus, Modifier.fillMaxWidth())
             TypedEntryFields(
                 title, { title = it }, body, { body = it },
-                Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp),
+                onWritingHelp = onWritingHelp,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp),
+                readOnly = busy,
             )
         }
 
