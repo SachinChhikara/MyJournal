@@ -443,9 +443,12 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
+    val showingSuggestions = currentRoute == "writing-suggestions?gratitude={gratitude}"
     var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingGratitude by rememberSaveable { mutableStateOf(false) }
     val writingEntry = (currentRoute == "capture/{mode}" && backStack?.arguments?.getString("mode") == "type") ||
-        (currentRoute == "entry/{id}" && editingEntryId != null && editingEntryId == backStack?.arguments?.getString("id"))
+        (currentRoute == "entry/{id}" && editingEntryId != null && editingEntryId == backStack?.arguments?.getString("id")) ||
+        (currentRoute == "gratitude" && editingGratitude)
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsRepository = remember { SettingsRepository(context.applicationContext) }
     JournalTheme {
@@ -463,7 +466,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Row(Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("tag/") || currentRoute in listOf("tags", "settings", "writing-suggestions")) {
+                        if (currentRoute.startsWith("capture/") || currentRoute.startsWith("entry/") || currentRoute.startsWith("tag/") || currentRoute in listOf("tags", "settings") || showingSuggestions) {
                             TextButton(onClick = { nav.popBackStack() }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back") }
                         }
                         Spacer(Modifier.weight(1f))
@@ -482,7 +485,7 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                 }
             },
             bottomBar = {
-                if (!currentRoute.startsWith("capture/") && !currentRoute.startsWith("entry/") && currentRoute != "writing-suggestions") {
+                if (!writingEntry && !currentRoute.startsWith("capture/") && !currentRoute.startsWith("entry/") && !showingSuggestions) {
                     Surface(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                         shape = RoundedCornerShape(32.dp), shadowElevation = 8.dp, color = PaperCard) {
                     Box {
@@ -529,7 +532,11 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                     }
                 }
                 composable("entries") { EntriesScreen(entries, capture, onDateBrowse = { nav.navigate("calendar") }, onPhotoEntry = { nav.navigate("capture/photo") }, onTypedEntry = { nav.navigate("capture/type") }, openEntry = { nav.navigate("entry/$it") }) }
-                composable("gratitude") { GratitudeScreen(gratitude) }
+                composable("gratitude") {
+                    GratitudeScreen(gratitude, showEditor = editingGratitude,
+                        onEditorChange = { editingGratitude = it },
+                        onWritingHelp = { nav.navigate("writing-suggestions?gratitude=true") })
+                }
                 composable("settings") { SettingsScreen(settingsRepository, onExport, exportStatus, onSaveBackup, onRestoreBackup, backupNotice) }
                 composable("entry/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
@@ -538,7 +545,12 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                         onEditingChange = { editingEntryId = if (it) id else null },
                         onWritingHelp = { nav.navigate("writing-suggestions") })
                 }
-                composable("writing-suggestions") { WritingSuggestionsScreen() }
+                composable("writing-suggestions?gratitude={gratitude}", arguments = listOf(navArgument("gratitude") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                })) { suggestions ->
+                    WritingSuggestionsScreen(gratitude = suggestions.arguments?.getBoolean("gratitude") == true)
+                }
                 composable("calendar") { CalendarScreen(entries, capture) { nav.navigate("entry/$it") } }
                 composable("tags") { TagsScreen(organization) { nav.navigate("tag/$it") } }
                 composable("tag/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->

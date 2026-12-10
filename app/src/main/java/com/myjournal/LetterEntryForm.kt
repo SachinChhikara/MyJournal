@@ -93,30 +93,34 @@ private fun LetterTextField(
 
 @Composable
 internal fun TypedEntryFields(
-    title: String,
-    onTitleChange: (String) -> Unit,
+    title: String? = null,
+    onTitleChange: (String) -> Unit = {},
     body: String,
     onBodyChange: (String) -> Unit,
     onWritingHelp: () -> Unit,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    bodyPlaceholder: String = "Dear journal…",
+    bodyLabel: String = "Journal entry",
 ) {
-    var showTip by rememberSaveable { mutableStateOf(true) }
+    var tipDismissed by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     Column(modifier) {
-        LetterTextField(title, onTitleChange, "Title (optional)", "Entry title",
-            TextStyle(fontFamily = JournalHandwriting, fontSize = 29.sp, color = Ink),
-            Modifier.fillMaxWidth().heightIn(min = 44.dp), singleLine = true, readOnly = readOnly)
-        HorizontalDivider(color = SoftLine)
-        Spacer(Modifier.height(8.dp))
-        LetterTextField(body, onBodyChange, "Dear journal…", "Journal entry",
+        if (title != null) {
+            LetterTextField(title, onTitleChange, "Title (optional)", "Entry title",
+                TextStyle(fontFamily = JournalHandwriting, fontSize = 29.sp, color = Ink),
+                Modifier.fillMaxWidth().heightIn(min = 44.dp), singleLine = true, readOnly = readOnly)
+            HorizontalDivider(color = SoftLine)
+            Spacer(Modifier.height(8.dp))
+        }
+        LetterTextField(body, onBodyChange, bodyPlaceholder, bodyLabel,
             TextStyle(fontFamily = JournalHandwriting, fontSize = 25.sp, lineHeight = 35.sp, color = Ink),
             Modifier.fillMaxWidth().weight(1f), readOnly = readOnly)
-        if (showTip) {
+        if (!tipDismissed) {
             WritingTipBar(onOpen = {
                 focusManager.clearFocus()
                 onWritingHelp()
-            }, onDismiss = { showTip = false }, enabled = !readOnly)
+            }, onDismiss = { tipDismissed = true }, enabled = !readOnly)
             Spacer(Modifier.height(12.dp))
         }
     }

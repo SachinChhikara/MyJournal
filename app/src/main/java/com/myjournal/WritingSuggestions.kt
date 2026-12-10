@@ -39,15 +39,23 @@ private val writingPrompts = listOf(
     "Look ahead" to "What would make tomorrow a little easier? What can you do to make that happen?",
 )
 
+private val gratitudePrompts = listOf(
+    "A small pleasure" to "What ordinary thing made today a little better?",
+    "Someone who helped" to "Who made your day easier or brighter? What did they do?",
+    "A moment of relief" to "What went better than you expected today?",
+    "Something you often overlook" to "What would you miss if it were absent from your day?",
+)
+
 @Composable
-internal fun WritingSuggestionsScreen() {
+internal fun WritingSuggestionsScreen(gratitude: Boolean) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Writing suggestions", style = MaterialTheme.typography.headlineLarge, color = Ink)
+        Text(if (gratitude) "Gratitude suggestions" else "Writing suggestions",
+            style = MaterialTheme.typography.headlineLarge, color = Ink)
         Text("Pick a prompt and start with one sentence.", color = MutedInk)
-        writingPrompts.forEach { (title, prompt) ->
+        (if (gratitude) gratitudePrompts else writingPrompts).forEach { (title, prompt) ->
             PaperCardSurface(Modifier.fillMaxWidth()) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = Ink)
                 Spacer(Modifier.height(4.dp))
