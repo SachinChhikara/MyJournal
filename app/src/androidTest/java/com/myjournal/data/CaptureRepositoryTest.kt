@@ -20,6 +20,46 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CaptureRepositoryTest {
+    @Test fun savedEntryCoverCanBeReplacedAndRemoved() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val root = File(context.cacheDir, "edit-cover-${UUID.randomUUID()}").also { it.mkdirs() }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        val entries = EntryRepository(db)
+        val capture = CaptureRepository(isolated, entries)
+        val source = File(root, "fictional-cover.jpg")
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        try {
+            source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            val uri = Uri.fromFile(source)
+            val page = capture.stage(uri, "TEST")
+            val original = capture.stage(uri, "COVER_PICKER")
+            val entry = capture.commit(LocalDate.parse("2026-11-04"), "Fictional entry", listOf(page), "Words",
+                coverPhoto = original)
+            val replacement = capture.stage(uri, "COVER_PICKER")
+            assertTrue(entries.saveContent(entry.id, entry.title, "Updated words", entry.revision))
+            assertFalse(capture.saveEntryCover(entry, null, replacement))
+            assertEquals(original.thumbnail, entries.load(entry.id)?.coverImageRef)
+            assertTrue(capture.stagedFile(replacement.thumbnail).isFile)
+
+            val current = checkNotNull(entries.load(entry.id))
+            assertTrue(capture.saveEntryCover(current, null, replacement))
+            val updated = checkNotNull(entries.load(entry.id))
+            assertEquals(replacement.thumbnail, updated.coverImageRef)
+            assertTrue(capture.imageFile(replacement.thumbnail).isFile)
+            assertTrue(capture.saveEntryCover(updated, null, null))
+            capture.recover()
+            assertNull(entries.load(entry.id)?.coverImageRef)
+            assertEquals("Updated words", entries.load(entry.id)?.body)
+            assertEquals(page.id, entries.pages(entry.id).single().id)
+            assertFalse(capture.imageFile(replacement.thumbnail).exists())
+        } finally {
+            bitmap.recycle()
+            db.close()
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun selectedCoverPhotoSurvivesRestartWithoutBecomingPage() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "cover-${UUID.randomUUID()}.db"

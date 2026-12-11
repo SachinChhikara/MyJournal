@@ -31,6 +31,8 @@ class EntryRepository(private val db: JournalDatabase, private val clock: () -> 
     suspend fun saveBody(id: String, body: String, expectedRevision: Long): Boolean = db.entries().updateBody(id, body, clock(), expectedRevision) == 1
     suspend fun saveContent(id: String, title: String?, body: String, expectedRevision: Long): Boolean =
         db.entries().updateContent(id, title?.trim()?.takeIf { it.isNotEmpty() }, body, clock(), expectedRevision) == 1
+    internal suspend fun saveCover(entry: EntryEntity, art: String?, photo: String?): Boolean =
+        db.entries().updateCover(entry.id, art, photo, clock(), entry.revision) == 1
     suspend fun delete(id: String): Boolean = db.entries().softDelete(id, clock()) == 1
     suspend fun restore(id: String): Boolean = db.entries().restore(id, clock()) == 1
     suspend fun pages(entryId: String) = db.pages().forEntry(entryId)

@@ -19,20 +19,25 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -43,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.myjournal.data.*
 import java.io.File
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -50,10 +56,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val editorDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
+
 @Composable
 internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
     drafts: DraftRepository, startWithCamera: Boolean, cameraCapture: PendingCameraCapture?,
-    launchCamera: (String?) -> Unit, finishCameraCapture: () -> Unit, onSaved: (String) -> Unit) {
+    launchCamera: (String?) -> Unit, finishCameraCapture: () -> Unit, onBack: () -> Unit,
+    onWritingHelp: () -> Unit, onSaved: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -91,7 +100,7 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
             }
             coverArt = restored.coverArt
             coverPhoto = restored.coverPhoto?.takeIf { capture.stagedFile(it.thumbnail).exists() }
-            message = "Draft restored"
+            if (startWithCamera) message = "Draft restored"
         }
         draftStatus = if (restored == null) "" else "Draft restored"
         draftLoaded = true
@@ -191,127 +200,186 @@ internal fun CaptureScreen(capture: CaptureRepository, entries: EntryRepository,
         Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(if (startWithCamera) "Your handwritten pages" else "Dear journal,", style = MaterialTheme.typography.headlineLarge)
-        Text(if (startWithCamera) "Keep your words as they are" else "A moment to pause",
-            style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
-        message?.let { Spacer(Modifier.height(10.dp)); JournalNotice(it, Modifier.fillMaxWidth()) }
-        if (busy) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        Spacer(Modifier.height(18.dp))
-        LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (startWithCamera) item {
-                LetterEntryForm(date, onDateClick = {
-                    DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
-                        date.year, date.monthValue - 1, date.dayOfMonth).show()
-                }, title = title, onTitleChange = { title = it }, body = body, onBodyChange = { body = it },
-                    showBody = false, showAttachmentSection = false) {}
+    val dateClick = {
+        DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
+            date.year, date.monthValue - 1, date.dayOfMonth).show()
+    }
+    val canSave = !busy && (pages.isNotEmpty() ||
+        (!startWithCamera && (title.isNotBlank() || body.isNotBlank())))
+    val saveEntry: () -> Unit = {
+        busy = true
+        scope.launch {
+            try {
+                val entry = if (pages.isEmpty() && coverPhoto == null) entries.create(date, title, notebookId, body, draftId, coverArt)
+                    else capture.commit(date, title, pages, body, notebookId, draftId, coverArt, coverPhoto)
+                committed.set(true)
+                draftSaved = true
+                runCatching { drafts.clearNew() }
+                pages = emptyList()
+                onSaved(entry.id)
             }
-            if (startWithCamera) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
-                PaperCardSurface(Modifier.fillMaxWidth()) {
-                    Text("Page ${index + 1} of ${pages.size}", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                    Spacer(Modifier.height(10.dp))
-                    PreviewImage(capture.stagedFile(page.image), "Handwritten page ${index + 1} preview",
-                        Modifier.fillMaxWidth().height(((page.height.toFloat() / page.width.coerceAtLeast(1)) * 320f).toInt().coerceIn(300, 520).dp)
-                            .clip(RoundedCornerShape(14.dp)).clickable { selected = index })
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        TextButton(enabled = !busy, onClick = { selected = index }) { Text("Crop / rotate") }
-                        TextButton(enabled = !busy, onClick = {
-                            openCamera(page.id)
-                        }) { Text("Retake") }
-                        TextButton(enabled = index > 0 && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index - 1]; it[index - 1] = page } }) { Text("Up") }
-                        TextButton(enabled = index < pages.lastIndex && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index + 1]; it[index + 1] = page } }) { Text("Down") }
-                        TextButton(enabled = !busy, onClick = { scope.launch { capture.discard(listOf(page)); pages = pages - page } }) { Text("Remove") }
-                    }
+            catch (error: Exception) { message = error.message ?: "Could not save entry" }
+            busy = false
+        }
+    }
+    val coverOptions: LazyListScope.() -> Unit = {
+        item {
+            CoverArtPicker(coverArt, coverPhoto?.let { capture.stagedFile(it.thumbnail) },
+                onSelectArt = { art ->
+                    coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }
+                    coverPhoto = null; coverArt = art
+                },
+                onPickPhoto = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onRemovePhoto = { coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }; coverPhoto = null },
+                enabled = !busy)
+        }
+    }
+    var showEntryOptions by rememberSaveable { mutableStateOf(false) }
+
+    if (startWithCamera) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Text("Your handwritten pages", style = MaterialTheme.typography.headlineLarge)
+            Text("Keep your words as they are",
+                style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 1.5.sp)
+            message?.let { Spacer(Modifier.height(10.dp)); JournalNotice(it, Modifier.fillMaxWidth()) }
+            if (busy) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            Spacer(Modifier.height(18.dp))
+            LazyColumn(Modifier.weight(1f).fadeScrollEdges(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    LetterEntryForm(date, onDateClick = dateClick, title = title, onTitleChange = { title = it }, body = body, onBodyChange = { body = it },
+                        showBody = false, showAttachmentSection = false) {}
                 }
-            }
-            if (startWithCamera) item {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    JournalSoftButton(enabled = !busy, onClick = {
-                        openCamera()
-                    }) { Text("＋ Add page") }
-                    JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ Photos") }
-                    JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
-                }
-            }
-            if (!startWithCamera) item {
-                LetterEntryForm(date, onDateClick = {
-                    DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
-                        date.year, date.monthValue - 1, date.dayOfMonth).show()
-                }, title = title, onTitleChange = { title = it }, body = body, onBodyChange = { body = it },
-                    showBody = true) {
-                    Text("ATTACH A MEMORY",
-                        style = MaterialTheme.typography.labelSmall, color = MutedInk, letterSpacing = 1.3.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        JournalSoftButton(enabled = !busy, onClick = {
-                            openCamera()
-                        }) { Text("＋ Camera") }
-                        JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ Photos") }
-                        JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
-                    }
-                }
-            }
-            item {
-                CoverArtPicker(coverArt, coverPhoto, capture,
-                    onSelectArt = { art ->
-                        coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }
-                        coverPhoto = null; coverArt = art
-                    },
-                    onPickPhoto = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onRemovePhoto = { coverPhoto?.let { old -> scope.launch { capture.discard(listOf(old)) } }; coverPhoto = null },
-                    enabled = !busy)
-            }
-            if (pages.isNotEmpty() && !startWithCamera) item { Text("Attached pages", style = MaterialTheme.typography.titleMedium) }
-            if (!startWithCamera) itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
-                PaperCardSurface(Modifier.fillMaxWidth()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PreviewImage(capture.stagedFile(page.thumbnail), "Page ${index + 1} preview", Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable { selected = index })
-                    Column {
-                        Text("Page ${index + 1} · ${page.width} × ${page.height}")
-                        Row {
-                            TextButton(enabled = index > 0 && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index - 1]; it[index - 1] = page } }) { Text("Up") }
-                            TextButton(enabled = index < pages.lastIndex && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index + 1]; it[index + 1] = page } }) { Text("Down") }
+                itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
+                    PaperCardSurface(Modifier.fillMaxWidth()) {
+                        Text("Page ${index + 1} of ${pages.size}", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                        Spacer(Modifier.height(10.dp))
+                        PreviewImage(capture.stagedFile(page.image), "Handwritten page ${index + 1} preview",
+                            Modifier.fillMaxWidth().height(((page.height.toFloat() / page.width.coerceAtLeast(1)) * 320f).toInt().coerceIn(300, 520).dp)
+                                .clip(RoundedCornerShape(14.dp)).clickable { selected = index })
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             TextButton(enabled = !busy, onClick = { selected = index }) { Text("Crop / rotate") }
-                        }
-                        Row {
                             TextButton(enabled = !busy, onClick = {
                                 openCamera(page.id)
                             }) { Text("Retake") }
+                            TextButton(enabled = index > 0 && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index - 1]; it[index - 1] = page } }) { Text("Up") }
+                            TextButton(enabled = index < pages.lastIndex && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index + 1]; it[index + 1] = page } }) { Text("Down") }
                             TextButton(enabled = !busy, onClick = { scope.launch { capture.discard(listOf(page)); pages = pages - page } }) { Text("Remove") }
                         }
                     }
                 }
+                item {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JournalSoftButton(enabled = !busy, onClick = {
+                            openCamera()
+                        }) { Text("＋ Add page") }
+                        JournalSoftButton(enabled = !busy, onClick = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ Photos") }
+                        JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("＋ Files") }
+                    }
+                }
+                coverOptions()
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                if (latestDraft.hasContent) {
+                    JournalSoftButton(enabled = !busy, onClick = { confirmDiscard = true }) { Text("Discard draft") }
                 }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            if (latestDraft.hasContent) {
-                JournalSoftButton(enabled = !busy, onClick = { confirmDiscard = true }) { Text("Discard draft") }
+            JournalPrimaryButton(enabled = canSave, onClick = saveEntry, modifier = Modifier.fillMaxWidth().height(58.dp)) {
+                Spacer(Modifier.weight(1f))
+                Text("Save entry", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.weight(1f))
+                JournalArrowIcon()
             }
         }
-        JournalPrimaryButton(enabled = (if (startWithCamera) pages.isNotEmpty() else pages.isNotEmpty() || title.isNotBlank() || body.isNotBlank()) && !busy, onClick = {
-            busy = true
-            scope.launch {
-                try {
-                    val entry = if (pages.isEmpty() && coverPhoto == null) entries.create(date, title, notebookId, body, draftId, coverArt)
-                        else capture.commit(date, title, pages, body, notebookId, draftId, coverArt, coverPhoto)
-                    committed.set(true)
-                    draftSaved = true
-                    runCatching { drafts.clearNew() }
-                    pages = emptyList()
-                    onSaved(entry.id)
+    } else {
+        val focusManager = LocalFocusManager.current
+        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("‹ Back", maxLines = 1)
                 }
-                catch (error: Exception) { message = error.message ?: "Could not save entry" }
-                busy = false
+                TextButton(onClick = dateClick, enabled = !busy,
+                    modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text(date.format(editorDateFormat), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = {
+                    focusManager.clearFocus()
+                    showEntryOptions = true
+                }, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Add", maxLines = 1)
+                }
+                TextButton(onClick = saveEntry, enabled = canSave, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Save", maxLines = 1, fontWeight = FontWeight.Bold)
+                }
             }
-        }, modifier = Modifier.fillMaxWidth().height(58.dp)) {
-            Spacer(Modifier.weight(1f))
-            Text("Save entry", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            JournalArrowIcon()
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            message?.let { JournalNotice(it, Modifier.fillMaxWidth()) }
+            if (draftStatus == "Draft could not be saved") JournalNotice(draftStatus, Modifier.fillMaxWidth())
+            TypedEntryFields(
+                title, { title = it }, body, { body = it },
+                onWritingHelp = onWritingHelp,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp),
+                readOnly = busy,
+            )
+        }
+
+        if (showEntryOptions) Dialog(onDismissRequest = { showEntryOptions = false }) {
+            Surface(shape = RoundedCornerShape(24.dp), color = PaperCard) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("Entry options", style = MaterialTheme.typography.titleLarge)
+                    LazyColumn(
+                        Modifier.weight(1f, fill = false),
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item {
+                            Text("Attach a memory", style = MaterialTheme.typography.titleMedium)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                JournalSoftButton(enabled = !busy, onClick = { openCamera() }) { Text("Camera") }
+                                JournalSoftButton(enabled = !busy, onClick = {
+                                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }) { Text("Photos") }
+                                JournalSoftButton(enabled = !busy, onClick = { documents.launch(arrayOf("image/*")) }) { Text("Files") }
+                            }
+                        }
+                        coverOptions()
+                        if (pages.isNotEmpty()) item { Text("Attached pages", style = MaterialTheme.typography.titleMedium) }
+                        itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
+                            PaperCardSurface(Modifier.fillMaxWidth()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PreviewImage(capture.stagedFile(page.thumbnail), "Page ${index + 1} preview", Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable { selected = index })
+                                    Column {
+                                        Text("Page ${index + 1} · ${page.width} × ${page.height}")
+                                        Row {
+                                            TextButton(enabled = index > 0 && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index - 1]; it[index - 1] = page } }) { Text("Up") }
+                                            TextButton(enabled = index < pages.lastIndex && !busy, onClick = { pages = pages.toMutableList().also { it[index] = pages[index + 1]; it[index + 1] = page } }) { Text("Down") }
+                                            TextButton(enabled = !busy, onClick = { selected = index }) { Text("Crop / rotate") }
+                                        }
+                                        Row {
+                                            TextButton(enabled = !busy, onClick = {
+                                                openCamera(page.id)
+                                            }) { Text("Retake") }
+                                            TextButton(enabled = !busy, onClick = { scope.launch { capture.discard(listOf(page)); pages = pages - page } }) { Text("Remove") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (latestDraft.hasContent) item {
+                            Text(draftStatus, color = MutedInk, style = MaterialTheme.typography.labelMedium)
+                            TextButton(enabled = !busy, onClick = {
+                                showEntryOptions = false
+                                confirmDiscard = true
+                            }) { Text("Discard draft") }
+                        }
+                    }
+                    TextButton(onClick = { showEntryOptions = false }, modifier = Modifier.align(Alignment.End)) {
+                        Text("Done")
+                    }
+                }
+            }
         }
     }
 

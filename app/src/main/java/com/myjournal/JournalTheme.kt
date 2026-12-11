@@ -2,6 +2,7 @@
 
 package com.myjournal
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,6 +36,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val Paper = Color(0xFFF7F1E6)
+
+// Render darker pencil marks as charcoal and let the journal paper show through the light areas.
+private val charcoalArtworkFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+    0f, 0f, 0f, 0f, 48f,
+    0f, 0f, 0f, 0f, 43f,
+    0f, 0f, 0f, 0f, 39f,
+    -0.45f, -1.1f, -0.15f, 0f, 374f,
+)))
+
+@Composable
+internal fun CharcoalArtwork(@DrawableRes artwork: Int, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(artwork),
+        contentDescription = null,
+        modifier = modifier,
+        colorFilter = charcoalArtworkFilter,
+    )
+}
 
 internal fun Modifier.fadeScrollEdges(): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -123,12 +143,6 @@ internal fun BotanicalSprig(modifier: Modifier = Modifier, color: Color = Sage) 
         }
         drawCircle(Terracotta.copy(alpha = .35f), radius = 6.dp.toPx(), center = Offset(size.width * .75f, size.height * .08f))
     }
-}
-
-@Composable
-internal fun PaintedSprig(modifier: Modifier = Modifier) {
-    Image(painter = painterResource(R.drawable.botanical_reference), contentDescription = null,
-        modifier = modifier, contentScale = ContentScale.Fit)
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.myjournal
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,9 +44,14 @@ import kotlinx.coroutines.flow.collect
 private val dateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
 @Composable
-private fun JournalPageHeader(eyebrow: String, title: String, subtitle: String) {
+private fun JournalPageHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    @DrawableRes artwork: Int,
+) {
     Box(Modifier.fillMaxWidth().heightIn(min = 140.dp)) {
-        PaintedSprig(Modifier.align(Alignment.CenterEnd).width(110.dp).height(142.dp))
+        CharcoalArtwork(artwork, Modifier.align(Alignment.CenterEnd).width(110.dp).height(142.dp))
         Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.78f)) {
             Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = MutedInk, letterSpacing = 2.6.sp)
             Spacer(Modifier.height(9.dp))
@@ -70,12 +76,7 @@ fun HomeScreen(entries: EntryRepository, capture: CaptureRepository, onCapture: 
                     style = MaterialTheme.typography.headlineMedium,
                     color = Ink,
                 )
-                Image(
-                    painter = painterResource(R.drawable.home_graphite_flower),
-                    contentDescription = null,
-                    modifier = Modifier.size(54.dp),
-                    contentScale = ContentScale.Fit,
-                )
+                CharcoalArtwork(R.drawable.home_graphite_flower, Modifier.size(72.dp))
             }
         }
         item {
@@ -116,7 +117,10 @@ fun EntriesScreen(entries: EntryRepository, capture: CaptureRepository, onDateBr
     LazyColumn(Modifier.fillMaxSize().fadeScrollEdges(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.") }
+        item {
+            JournalPageHeader("ALL MY PAGES", "Your entries", "A little place for every moment.",
+                R.drawable.entries_flower_moon)
+        }
         item {
             Column {
                 Text("NEW ENTRY", style = MaterialTheme.typography.labelMedium, color = MutedInk, letterSpacing = 2.sp)
@@ -217,7 +221,8 @@ fun CalendarScreen(entries: EntryRepository, capture: CaptureRepository, openEnt
     val markedDays = remember(monthEntries) { monthEntries.map { LocalDate.parse(it.journalDate).dayOfMonth }.toSet() }
     Column(Modifier.fillMaxSize().fadeScrollEdges().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(8.dp))
-        JournalPageHeader("DAYS TO REMEMBER", "Calendar", "Every day holds a story.")
+        JournalPageHeader("DAYS TO REMEMBER", "Calendar", "Every day holds a story.",
+            R.drawable.calendar_charcoal_stars)
         if (allEntries == null) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(20.dp))
         PaperCardSurface(Modifier.fillMaxWidth()) {
