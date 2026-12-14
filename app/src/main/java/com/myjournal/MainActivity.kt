@@ -14,7 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -474,10 +473,6 @@ internal fun JournalApp(entries: EntryRepository, organization: OrganizationRepo
                             TextButton(onClick = { nav.navigate("tags") }) { Text("Tags", color = MutedInk, maxLines = 1) }
                             TextButton(onClick = { nav.navigate("settings") }) { Text("Settings", color = MutedInk, maxLines = 1) }
                         }
-                    }
-                    Surface(color = Blush, shape = CircleShape) {
-                        Text("DEV · FICTIONAL ONLY", color = Terracotta, style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                     }
                     }
