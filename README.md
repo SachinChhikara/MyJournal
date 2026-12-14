@@ -7,11 +7,11 @@ My Journal runs on Android 8.0 (API 26) or later.
 ## Screenshots
 
 <p>
-  <img src="docs/screenshots/home.jpg" alt="Home with a recent journal entry" width="180">
-  <img src="docs/screenshots/entries.jpg" alt="Entries with options to write or photograph a page" width="180">
-  <img src="docs/screenshots/writing.jpg" alt="Full-screen writing editor with an optional writing prompt" width="180">
-  <img src="docs/screenshots/gratitude.jpg" alt="Gratitude log with a dated note" width="180">
-  <img src="docs/screenshots/calendar.jpg" alt="Calendar highlighting a day with a journal entry" width="180">
+  <img src="docs/screenshots/home.jpg" alt="Home with recent illustrated journal entries" width="180">
+  <img src="docs/screenshots/entries.jpg" alt="Entries with illustrated journal cards and options to write or photograph a page" width="180">
+  <img src="docs/screenshots/writing.jpg" alt="Full-screen writing editor with a sample draft" width="180">
+  <img src="docs/screenshots/gratitude.jpg" alt="Gratitude log with fictional notes grouped by date" width="180">
+  <img src="docs/screenshots/calendar.jpg" alt="Calendar marking dates with journal entries" width="180">
 </p>
 
 ## What's in the first release
