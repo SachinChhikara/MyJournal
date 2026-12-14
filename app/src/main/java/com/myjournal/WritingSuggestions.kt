@@ -33,13 +33,14 @@ internal fun WritingTipBar(onOpen: () -> Unit, onDismiss: () -> Unit, enabled: B
 }
 
 private val writingPrompts = listOf(
-    "Remember a moment" to "What happened today that you want to remember? Describe one small detail.",
-    "Check in with yourself" to "What feeling kept coming up today? What might it be telling you?",
-    "Notice something good" to "What made you smile, feel relieved, or feel cared for today?",
-    "Look ahead" to "What would make tomorrow a little easier? What can you do to make that happen?",
+    "Rehearse your response" to "Is there something coming up that you’re scared of? Rehearse how you want to respond.",
+    "Plan your downtime" to "How are you going to spend your downtime?",
+    "Think through an idea" to "Give yourself time to think through an idea you have.",
+    "Ask yourself what you want" to "What do you want, and how can you achieve it?",
 )
 
 private val gratitudePrompts = listOf(
+    "Ask yourself why" to "If you’re having trouble feeling grateful, pick one thing and ask yourself, “Why am I grateful for it?”",
     "A small pleasure" to "What ordinary thing made today a little better?",
     "Someone who helped" to "Who made your day easier or brighter? What did they do?",
     "A moment of relief" to "What went better than you expected today?",
